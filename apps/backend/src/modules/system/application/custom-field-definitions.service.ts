@@ -5,6 +5,7 @@ import {
   mergeCustomFieldValues,
   parseFieldDefinitions,
   validateCustomFieldValues,
+  withBuiltinDefinitions,
 } from '../../../common/custom-fields/custom-fields';
 import { ConfigRepository } from '../infrastructure/prisma/config.repository';
 
@@ -12,9 +13,10 @@ import { ConfigRepository } from '../infrastructure/prisma/config.repository';
 export class CustomFieldDefinitionsService {
   constructor(private readonly configs: ConfigRepository) {}
 
+  /** Stored definitions plus built-in keys (e.g. service licenseExpiryWarnMonths). */
   async getDefinitions(configKey: string): Promise<CustomFieldDefinition[]> {
     const row = await this.configs.findByKey(configKey);
-    return parseFieldDefinitions(row?.valueJson);
+    return withBuiltinDefinitions(configKey, parseFieldDefinitions(row?.valueJson));
   }
 
   /**

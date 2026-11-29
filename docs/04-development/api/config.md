@@ -63,3 +63,5 @@ Body: `{ valueJson: object | array }` — upserts the key.
 ```
 
 Invalid payloads return **400** and nothing is written. The whole list is replaced on each PATCH (last write wins).
+
+Built-in keys are reserved and cannot be defined in the list (400 `Reserved field key`). For `crm.serviceFields`, the reserved key is `licenseExpiryWarnMonths`: it is accepted in a service's `customFields` without a definition (integer 1..24, or `null` to clear). Customer definitions have no built-in keys.

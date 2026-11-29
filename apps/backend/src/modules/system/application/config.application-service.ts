@@ -4,6 +4,7 @@ import { AuthUser } from '../../identity/domain/auth-user';
 import {
   assertCanWriteConfigKey,
   isFieldConfigKey,
+  reservedKeysForConfigKey,
   validateFieldDefinitionsPayload,
 } from '../../../common/custom-fields/custom-fields';
 import { ConfigRepository } from '../infrastructure/prisma/config.repository';
@@ -40,7 +41,7 @@ export class ConfigApplicationService {
   ): Promise<ConfigResponseDto> {
     assertCanWriteConfigKey(user.permissions, key);
     if (isFieldConfigKey(key)) {
-      validateFieldDefinitionsPayload(dto.valueJson);
+      validateFieldDefinitionsPayload(dto.valueJson, reservedKeysForConfigKey(key));
     }
     const updated = await this.repo.upsert(
       key,

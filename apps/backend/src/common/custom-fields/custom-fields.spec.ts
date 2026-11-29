@@ -5,8 +5,10 @@ import {
   mergeCustomFieldValues,
   parseFieldDefinitions,
   requiredPermissionForConfigKey,
+  reservedKeysForConfigKey,
   validateCustomFieldValues,
   validateFieldDefinitionsPayload,
+  withBuiltinDefinitions,
 } from './custom-fields';
 
 const defs: CustomFieldDefinition[] = [
@@ -160,6 +162,72 @@ describe('validateCustomFieldValues', () => {
       BadRequestException,
     );
     expect(() => validateCustomFieldValues(defs, { tier: 'C' })).toThrow(BadRequestException);
+  });
+});
+
+describe('built-in service keys', () => {
+  const SERVICE_KEY = 'crm.serviceFields';
+  const CUSTOMER_KEY = 'crm.customerFields';
+
+  it('adds licenseExpiryWarnMonths to service definitions only', () => {
+    const svc = withBuiltinDefinitions(SERVICE_KEY, []);
+    expect(svc.map((d) => d.key)).toEqual(['licenseExpiryWarnMonths']);
+    expect(withBuiltinDefinitions(CUSTOMER_KEY, [])).toEqual([]);
+  });
+
+  it('ignores a stored definition that reuses a built-in key', () => {
+    const stored = [
+      { key: 'licenseExpiryWarnMonths', label: 'Dup', type: 'text' as const, required: false, order: 1, visible: true },
+      { key: 'requiredDocs', label: 'Tài liệu', type: 'text' as const, required: false, order: 2, visible: true },
+    ];
+    const merged = withBuiltinDefinitions(SERVICE_KEY, stored);
+    expect(merged.filter((d) => d.key === 'licenseExpiryWarnMonths')).toHaveLength(1);
+    expect(merged.find((d) => d.key === 'licenseExpiryWarnMonths')?.type).toBe('number');
+    expect(merged.map((d) => d.key)).toContain('requiredDocs');
+  });
+
+  it('accepts licenseExpiryWarnMonths 1..24 as an integer without a stored definition', () => {
+    const svcDefs = withBuiltinDefinitions(SERVICE_KEY, []);
+    expect(validateCustomFieldValues(svcDefs, { licenseExpiryWarnMonths: 2 })).toEqual({
+      licenseExpiryWarnMonths: 2,
+    });
+    expect(validateCustomFieldValues(svcDefs, { licenseExpiryWarnMonths: 24 })).toBeDefined();
+    expect(validateCustomFieldValues(svcDefs, { licenseExpiryWarnMonths: null })).toEqual({
+      licenseExpiryWarnMonths: null,
+    });
+  });
+
+  it('rejects licenseExpiryWarnMonths out of range or non-integer', () => {
+    const svcDefs = withBuiltinDefinitions(SERVICE_KEY, []);
+    expect(() => validateCustomFieldValues(svcDefs, { licenseExpiryWarnMonths: 0 })).toThrow(
+      BadRequestException,
+    );
+    expect(() => validateCustomFieldValues(svcDefs, { licenseExpiryWarnMonths: 25 })).toThrow(
+      BadRequestException,
+    );
+    expect(() => validateCustomFieldValues(svcDefs, { licenseExpiryWarnMonths: 2.5 })).toThrow(
+      BadRequestException,
+    );
+    expect(() => validateCustomFieldValues(svcDefs, { licenseExpiryWarnMonths: '2' })).toThrow(
+      BadRequestException,
+    );
+  });
+
+  it('rejects a payload that tries to define a reserved key', () => {
+    const payload = {
+      fields: [
+        { key: 'required_docs', label: 'x', type: 'text', required: false, order: 1, visible: true },
+      ],
+    };
+    expect(() => validateFieldDefinitionsPayload(payload, ['required_docs'])).toThrow(
+      /Reserved field key/,
+    );
+    expect(() => validateFieldDefinitionsPayload(payload, [])).not.toThrow();
+  });
+
+  it('reserves built-in keys for the service config key', () => {
+    expect(reservedKeysForConfigKey(SERVICE_KEY)).toEqual(['licenseExpiryWarnMonths']);
+    expect(reservedKeysForConfigKey(CUSTOMER_KEY)).toEqual([]);
   });
 });
 

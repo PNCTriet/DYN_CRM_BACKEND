@@ -22,6 +22,44 @@ export interface CustomFieldDefinition {
   order: number;
   visible: boolean;
   options?: string[];
+  /** Only set on built-in definitions (never stored or returned by the config API). */
+  min?: number;
+  max?: number;
+  integer?: boolean;
+}
+
+/**
+ * Keys the FE sends inside customFields that are not user-defined columns.
+ * They are validated like definitions but never stored in the config row.
+ */
+export const BUILTIN_FIELD_DEFINITIONS: Record<string, CustomFieldDefinition[]> = {
+  [SERVICE_FIELDS_CONFIG_KEY]: [
+    {
+      key: 'licenseExpiryWarnMonths',
+      label: 'Cảnh báo hết hạn GP (tháng)',
+      type: 'number',
+      required: false,
+      order: 0,
+      visible: false,
+      min: 1,
+      max: 24,
+      integer: true,
+    },
+  ],
+};
+
+/** Built-in keys for a config key. Stored definitions with the same key are ignored. */
+export function withBuiltinDefinitions(
+  configKey: string,
+  definitions: CustomFieldDefinition[],
+): CustomFieldDefinition[] {
+  const builtins = BUILTIN_FIELD_DEFINITIONS[configKey] ?? [];
+  const builtinKeys = new Set(builtins.map((d) => d.key));
+  return [...builtins, ...definitions.filter((d) => !builtinKeys.has(d.key))];
+}
+
+export function reservedKeysForConfigKey(configKey: string): string[] {
+  return (BUILTIN_FIELD_DEFINITIONS[configKey] ?? []).map((d) => d.key);
 }
 
 const FIELD_KEY_PATTERN = /^[a-z][a-z0-9_]{0,49}$/;
@@ -79,7 +117,10 @@ export function parseFieldDefinitions(valueJson: unknown): CustomFieldDefinition
 }
 
 /** Write path is strict: PATCH /config/crm.customerFields|crm.serviceFields must pass this. */
-export function validateFieldDefinitionsPayload(valueJson: unknown): void {
+export function validateFieldDefinitionsPayload(
+  valueJson: unknown,
+  reservedKeys: readonly string[] = [],
+): void {
   if (!isPlainObject(valueJson) || !Array.isArray(valueJson.fields)) {
     throw bad('valueJson must be { fields: FieldDefinition[] }');
   }
@@ -91,6 +132,9 @@ export function validateFieldDefinitionsPayload(valueJson: unknown): void {
   for (const raw of fields) {
     if (!isPlainObject(raw)) throw bad('Each field definition must be an object');
     const key = raw.key;
+    if (typeof key === 'string' && reservedKeys.includes(key)) {
+      throw bad(`Reserved field key: ${key}`);
+    }
     if (typeof key !== 'string' || !FIELD_KEY_PATTERN.test(key)) {
       throw bad(`Invalid field key: ${String(key)} (snake_case, max 50 chars)`);
     }
@@ -137,7 +181,11 @@ function isValidValue(def: CustomFieldDefinition, value: unknown): boolean {
     case 'text':
       return typeof value === 'string' && value.length <= MAX_TEXT_LENGTH;
     case 'number':
-      return typeof value === 'number' && Number.isFinite(value);
+      if (typeof value !== 'number' || !Number.isFinite(value)) return false;
+      if (def.integer && !Number.isInteger(value)) return false;
+      if (def.min !== undefined && value < def.min) return false;
+      if (def.max !== undefined && value > def.max) return false;
+      return true;
     case 'checkbox':
       return typeof value === 'boolean';
     case 'date':
