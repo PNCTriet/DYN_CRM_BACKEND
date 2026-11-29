@@ -1,5 +1,12 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
+import {
+  IsIn,
+  IsObject,
+  IsOptional,
+  IsString,
+  IsUUID,
+  MaxLength,
+} from 'class-validator';
 
 const CUSTOMER_TYPES = ['INDIVIDUAL', 'COMPANY'] as const;
 
@@ -58,4 +65,14 @@ export class UpdateCustomerDto {
   @IsString()
   @MaxLength(50)
   status?: string;
+
+  @ApiPropertyOptional({
+    type: 'object',
+    additionalProperties: true,
+    description:
+      'Values keyed by crm.customerFields. Omit to keep; null clears all values; send only keys to change.',
+  })
+  @IsOptional()
+  @IsObject()
+  customFields?: Record<string, unknown> | null;
 }

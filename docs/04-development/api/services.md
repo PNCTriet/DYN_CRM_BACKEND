@@ -53,7 +53,7 @@ interface ServiceListResponse {
 | unitPrice | number | no |
 | processingDays | number | no |
 | status | string | no (default `ACTIVE`) |
-| customFields | object | no |
+| customFields | object | no. Keys must exist in `crm.serviceFields`; values must match type. Unknown key or wrong type → **400**. On PATCH, keys are merged: only sent keys change, `null` removes a key |
 
 **Response** → `Service`
 

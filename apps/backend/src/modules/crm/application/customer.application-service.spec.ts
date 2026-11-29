@@ -3,6 +3,7 @@ import { CustomerApplicationService } from './customer.application-service';
 import { CustomerPolicy } from '../domain/policies/customer.policy';
 import { CustomerRepository } from '../infrastructure/prisma/customer.repository';
 import { AuthUser } from '../../identity/domain/auth-user';
+import { CustomFieldDefinitionsService } from '../../system/application/custom-field-definitions.service';
 
 describe('CustomerApplicationService', () => {
   const repo = {
@@ -13,7 +14,11 @@ describe('CustomerApplicationService', () => {
     softDelete: jest.fn(),
   } as unknown as CustomerRepository;
   const policy = new CustomerPolicy();
-  const service = new CustomerApplicationService(repo, policy);
+  const customFields = {
+    toJsonWrite: jest.fn(async (_key: string, values: unknown) => values ?? undefined),
+    mergeWrite: jest.fn(async (_key: string, _existing: unknown, values: unknown) => values ?? undefined),
+  } as unknown as CustomFieldDefinitionsService;
+  const service = new CustomerApplicationService(repo, policy, customFields);
 
   const salesUser: AuthUser = {
     id: 'sales-1',

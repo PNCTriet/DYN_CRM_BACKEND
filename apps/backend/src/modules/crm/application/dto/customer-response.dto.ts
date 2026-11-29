@@ -9,6 +9,7 @@ export class CustomerResponseDto {
   email!: string | null;
   taxId!: string | null;
   status!: string;
+  customFields!: unknown;
   createdAt!: Date;
   updatedAt!: Date;
 
@@ -23,6 +24,7 @@ export class CustomerResponseDto {
     email: string | null;
     taxId: string | null;
     status: string;
+    customFields?: unknown;
     createdAt: Date;
     updatedAt: Date;
   }): CustomerResponseDto {
@@ -37,6 +39,7 @@ export class CustomerResponseDto {
     dto.email = record.email;
     dto.taxId = record.taxId;
     dto.status = record.status;
+    dto.customFields = record.customFields ?? null;
     dto.createdAt = record.createdAt;
     dto.updatedAt = record.updatedAt;
     return dto;

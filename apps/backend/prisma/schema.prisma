@@ -225,6 +225,8 @@ model Customer {
   taxId           String?      @map("tax_id")
   // Free-form key from the FE catalog (crm.customerStatusCatalog) — not an enum.
   status          String       @default("active")
+  // Values keyed by crm.customerFields definitions; null for rows created before custom columns.
+  customFields    Json?        @map("custom_fields")
   deletedAt       DateTime?    @map("deleted_at") @db.Timestamptz(6)
   createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)

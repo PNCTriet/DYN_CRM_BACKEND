@@ -1,6 +1,11 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { AuthUser } from '../../identity/domain/auth-user';
+import {
+  assertCanWriteConfigKey,
+  isFieldConfigKey,
+  validateFieldDefinitionsPayload,
+} from '../../../common/custom-fields/custom-fields';
 import { ConfigRepository } from '../infrastructure/prisma/config.repository';
 import {
   ConfigResponseDto,
@@ -33,6 +38,10 @@ export class ConfigApplicationService {
     key: string,
     dto: UpdateConfigDto,
   ): Promise<ConfigResponseDto> {
+    assertCanWriteConfigKey(user.permissions, key);
+    if (isFieldConfigKey(key)) {
+      validateFieldDefinitionsPayload(dto.valueJson);
+    }
     const updated = await this.repo.upsert(
       key,
       dto.valueJson as Prisma.InputJsonValue,

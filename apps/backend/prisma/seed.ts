@@ -70,6 +70,8 @@ const ALL_PERMISSIONS = [
   'service.create',
   'service.update',
   'service.archive',
+  'service.fields.manage',
+  'customer.fields.manage',
   // Legal
   'contract.view',
   'contract.create',
@@ -129,6 +131,11 @@ type GroupDef = { code: string; name: string; permissions: readonly string[] };
 const GROUPS: GroupDef[] = [
   { code: 'identity.admin', name: 'Identity admin', permissions: ['user.manage', 'role.manage', 'permission.manage'] },
   { code: 'system.config', name: 'System config', permissions: ['config.manage', 'notification.view_own', 'email.template.manage'] },
+  {
+    code: 'fields.manage',
+    name: 'Custom field definitions',
+    permissions: ['customer.fields.manage', 'service.fields.manage'],
+  },
   {
     code: 'crm.full',
     name: 'CRM full',
@@ -323,6 +330,7 @@ const ROLE_GROUPS: Record<string, string[]> = {
     'finance.full',
     'collab.admin',
     'system.config',
+    'fields.manage',
   ],
   MANAGER: ['crm.manage', 'legal.read_write', 'finance.read', 'order.approve', 'service.full'],
   LAWYER: ['legal.full', 'crm.read', 'order.view'],
@@ -976,6 +984,14 @@ async function seedDomainData() {
       {
         key: 'feature_flags',
         valueJson: { sepay: false, ctv_portal: true },
+      },
+      {
+        key: 'crm.customerFields',
+        valueJson: { fields: [] },
+      },
+      {
+        key: 'crm.serviceFields',
+        valueJson: { fields: [] },
       },
       {
         key: 'mail.flags',

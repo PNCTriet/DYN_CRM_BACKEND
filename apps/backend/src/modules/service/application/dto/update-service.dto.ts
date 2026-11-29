@@ -57,5 +57,5 @@ export class UpdateServiceDto {
   @ApiPropertyOptional({ type: 'object', additionalProperties: true })
   @IsOptional()
   @IsObject()
-  customFields?: Record<string, unknown>;
+  customFields?: Record<string, unknown> | null;
 }

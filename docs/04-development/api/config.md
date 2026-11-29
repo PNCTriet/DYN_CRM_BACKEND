@@ -9,7 +9,17 @@
 |--------|------|------------|
 | GET | `/config` | authenticated (any) |
 | GET | `/config/:key` | authenticated (any) |
-| PATCH | `/config/:key` | `config.manage` |
+| PATCH | `/config/:key` | Depends on key (below) |
+
+PATCH permission by key:
+
+| Key | Permission |
+|-----|------------|
+| `crm.customerFields` | `customer.fields.manage` |
+| `crm.serviceFields` | `service.fields.manage` |
+| any other key | `config.manage` |
+
+`crm.customerFields` and `crm.serviceFields` are seeded and migrated as `{ "fields": [] }`, so GET does not 404.
 
 ---
 
@@ -33,3 +43,23 @@ Response: `{ items: AppConfig[] }`
 ## PATCH `/config/:key`
 
 Body: `{ valueJson: object | array }` — upserts the key.
+
+### Custom field definitions (`crm.customerFields`, `crm.serviceFields`)
+
+`valueJson` must be:
+
+```ts
+{
+  fields: Array<{
+    key: string;        // snake_case, unique, max 50 chars
+    label: string;      // 1..200 chars
+    type: "text" | "number" | "date" | "select" | "checkbox";
+    required: boolean;
+    order: number;      // integer
+    visible: boolean;
+    options?: string[]; // only when type = "select"
+  }>;                   // max 20 items
+}
+```
+
+Invalid payloads return **400** and nothing is written. The whole list is replaced on each PATCH (last write wins).

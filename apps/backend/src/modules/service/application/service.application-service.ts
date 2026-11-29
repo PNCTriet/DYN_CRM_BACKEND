@@ -11,18 +11,25 @@ import { CreateServiceDto } from './dto/create-service.dto';
 import { UpdateServiceDto } from './dto/update-service.dto';
 import { ListServicesQueryDto } from './dto/list-services-query.dto';
 import { ServiceResponseDto } from './dto/service-response.dto';
+import { CustomFieldDefinitionsService } from '../../system/application/custom-field-definitions.service';
+import { SERVICE_FIELDS_CONFIG_KEY } from '../../../common/custom-fields/custom-fields';
 
 @Injectable()
 export class ServiceApplicationService {
   constructor(
     private readonly repo: ServiceRepository,
     private readonly policy: ServicePolicy,
+    private readonly customFields: CustomFieldDefinitionsService,
   ) {}
 
   async create(
     user: AuthUser,
     dto: CreateServiceDto,
   ): Promise<ServiceResponseDto> {
+    const customFields = await this.customFields.toJsonWrite(
+      SERVICE_FIELDS_CONFIG_KEY,
+      dto.customFields,
+    );
     const created = await this.repo.create({
       code: dto.code,
       name: dto.name,
@@ -34,9 +41,7 @@ export class ServiceApplicationService {
           : undefined,
       processingDays: dto.processingDays,
       status: dto.status ?? 'ACTIVE',
-      customFields: dto.customFields
-        ? (dto.customFields as Prisma.InputJsonValue)
-        : undefined,
+      ...(customFields !== undefined ? { customFields } : {}),
       createdByUserId: user.id,
       updatedByUserId: user.id,
     });
@@ -82,6 +87,11 @@ export class ServiceApplicationService {
     if (!this.policy.canUpdate(user.id, user.permissions, record)) {
       throw new ForbiddenException('Outside data scope');
     }
+    const customFields = await this.customFields.mergeWrite(
+      SERVICE_FIELDS_CONFIG_KEY,
+      record.customFields,
+      dto.customFields,
+    );
     const updated = await this.repo.update(id, {
       ...(dto.code !== undefined ? { code: dto.code } : {}),
       ...(dto.name !== undefined ? { name: dto.name } : {}),
@@ -94,9 +104,7 @@ export class ServiceApplicationService {
         ? { processingDays: dto.processingDays }
         : {}),
       ...(dto.status !== undefined ? { status: dto.status } : {}),
-      ...(dto.customFields !== undefined
-        ? { customFields: dto.customFields as Prisma.InputJsonValue }
-        : {}),
+      ...(customFields !== undefined ? { customFields } : {}),
       updatedByUserId: user.id,
     });
     return ServiceResponseDto.from(updated);

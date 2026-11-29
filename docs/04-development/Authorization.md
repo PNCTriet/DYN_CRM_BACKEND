@@ -47,6 +47,11 @@ Format: `resource.action`
 - `user.manage` `role.manage` `permission.manage`
 - `notification.view_own` `email.template.manage` `config.manage`
 
+### Custom field definitions
+- `customer.fields.manage` — PATCH `/config/crm.customerFields` only. Group `fields.manage` (granted to `ADMIN`; `SUPER_ADMIN` has all groups).
+- `service.fields.manage` — PATCH `/config/crm.serviceFields` only. Same group.
+- Other config keys still require `config.manage`.
+
 Unknown permission ⇒ **deny**.
 
 ---

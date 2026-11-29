@@ -37,6 +37,7 @@ interface Customer {
   email: string | null;
   taxId: string | null;
   status: string; // free-form key, default "active"
+  customFields: Record<string, unknown> | null; // keys from crm.customerFields; null for old rows
   createdAt: string; // ISO
   updatedAt: string;
 }
@@ -66,6 +67,7 @@ interface CustomerListResponse {
 | taxId | string | no |
 | ownerId | uuid | no (needs `customer.assign`) |
 | status | string ≤50 | no (default `active`) |
+| customFields | object | no. Keys must exist in `crm.customerFields`; values must match type. Unknown key or wrong type → **400** |
 
 `status` là **string tự do**, không enum — key lấy từ catalog `crm.customerStatusCatalog` trong `PATCH /config/:key`, nên FE thêm status mới không cần đổi backend.
 
@@ -105,6 +107,7 @@ curl -s -X POST http://localhost:3000/api/v1/customers \
 ## PATCH `/customers/:id`
 
 **Body** — all fields optional (same as create, minus required).  
+`customFields` (PATCH merges, does not replace): omit to keep everything; send only the keys to change; a key with `null` removes that value; `null` for the whole object clears all values. Keys not sent keep their stored value. A `null` for a key whose definition was removed is accepted, so FE can clean it up.  
 **Response** → `Customer`
 
 ---

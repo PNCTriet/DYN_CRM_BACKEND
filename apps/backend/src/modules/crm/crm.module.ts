@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { NotificationCoreModule } from '../communication/notification-core.module';
 import { OrderPolicy } from '../finance/domain/policies/order.policy';
 import { IdentityModule } from '../identity/identity.module';
+import { SystemModule } from '../system/system.module';
 import { CustomerApplicationService } from './application/customer.application-service';
 import { LeadApplicationService } from './application/lead.application-service';
 import { ContactApplicationService } from './application/contact.application-service';
@@ -27,7 +28,7 @@ import { ImportApplicationService } from './application/import.application-servi
 import { ImportsController } from './presentation/imports.controller';
 
 @Module({
-  imports: [IdentityModule, NotificationCoreModule],
+  imports: [IdentityModule, NotificationCoreModule, SystemModule],
   controllers: [
     CustomersController,
     CustomerFollowersController,

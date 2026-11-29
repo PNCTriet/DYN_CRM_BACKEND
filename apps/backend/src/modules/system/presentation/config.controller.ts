@@ -10,7 +10,6 @@ import {
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthGuard } from '../../../common/guards/auth.guard';
 import { RbacGuard } from '../../../common/guards/rbac.guard';
-import { RequirePermission } from '../../../common/decorators/require-permission.decorator';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { AuthUser } from '../../identity/domain/auth-user';
 import { ConfigApplicationService } from '../application/config.application-service';
@@ -39,8 +38,11 @@ export class ConfigController {
   }
 
   @Patch(':key')
-  @RequirePermission('config.manage')
-  @ApiOperation({ summary: 'Upsert config valueJson' })
+  @ApiOperation({
+    summary: 'Upsert config valueJson',
+    description:
+      'Permission depends on key: crm.customerFields → customer.fields.manage; crm.serviceFields → service.fields.manage; other keys → config.manage.',
+  })
   update(
     @CurrentUser() user: AuthUser,
     @Param('key') key: string,

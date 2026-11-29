@@ -11,12 +11,15 @@ import { CreateCustomerDto } from './dto/create-customer.dto';
 import { UpdateCustomerDto } from './dto/update-customer.dto';
 import { ListCustomersQueryDto } from './dto/list-customers-query.dto';
 import { CustomerResponseDto } from './dto/customer-response.dto';
+import { CustomFieldDefinitionsService } from '../../system/application/custom-field-definitions.service';
+import { CUSTOMER_FIELDS_CONFIG_KEY } from '../../../common/custom-fields/custom-fields';
 
 @Injectable()
 export class CustomerApplicationService {
   constructor(
     private readonly repo: CustomerRepository,
     private readonly policy: CustomerPolicy,
+    private readonly customFields: CustomFieldDefinitionsService,
   ) {}
 
   async create(user: AuthUser, dto: CreateCustomerDto): Promise<CustomerResponseDto> {
@@ -28,6 +31,11 @@ export class CustomerApplicationService {
       ownerId = dto.ownerId;
     }
 
+    const customFields = await this.customFields.toJsonWrite(
+      CUSTOMER_FIELDS_CONFIG_KEY,
+      dto.customFields,
+    );
+
     const created = await this.repo.create({
       type: dto.type as CustomerType,
       legalName: dto.legalName,
@@ -37,6 +45,7 @@ export class CustomerApplicationService {
       email: dto.email,
       taxId: dto.taxId,
       ...(dto.status !== undefined ? { status: dto.status } : {}),
+      ...(customFields !== undefined ? { customFields } : {}),
       owner: { connect: { id: ownerId } },
       createdByUserId: user.id,
       updatedByUserId: user.id,
@@ -95,7 +104,14 @@ export class CustomerApplicationService {
       }
     }
 
+    const customFields = await this.customFields.mergeWrite(
+      CUSTOMER_FIELDS_CONFIG_KEY,
+      record.customFields,
+      dto.customFields,
+    );
+
     const updated = await this.repo.update(id, {
+      ...(customFields !== undefined ? { customFields } : {}),
       ...(dto.type !== undefined ? { type: dto.type as CustomerType } : {}),
       ...(dto.legalName !== undefined ? { legalName: dto.legalName } : {}),
       ...(dto.displayName !== undefined ? { displayName: dto.displayName } : {}),
