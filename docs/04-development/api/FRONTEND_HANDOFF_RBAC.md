@@ -67,7 +67,7 @@ interface AuthUser {
 
 Chỉ cần: `'expense.approve' ∈ permissions` → duyệt/reject được expense của **mọi** đơn (expense phải `PENDING`).
 
-Role seed có `expense.approve`: SUPER_ADMIN, ADMIN, ACCOUNTING (qua group `finance.full`). MANAGER **không** có mặc định.
+Role seed có `expense.approve`: SUPER_ADMIN (qua group `finance.full`), và ADMIN nếu được gắn group đó. Từ 2026-11-29 chỉ còn 3 role (`SUPER_ADMIN`, `ADMIN`, `USER`); `USER` **không** có `expense.approve` mặc định.
 
 `order.reviewerUserId` vẫn tồn tại trên Order (metadata) nhưng **không** gate API duyệt chi.
 

@@ -130,7 +130,7 @@ export class UpdateUserDto {
 }
 
 export class SetUserRolesDto {
-  @ApiProperty({ type: [String], example: ['SALES', 'LAWYER'] })
+  @ApiProperty({ type: [String], example: ['USER'] })
   @IsArray()
   @ArrayUnique()
   @IsString({ each: true })

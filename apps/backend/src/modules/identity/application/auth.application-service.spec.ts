@@ -78,6 +78,36 @@ describe('AuthApplicationService', () => {
     expect(notifications.notify).not.toHaveBeenCalled();
   });
 
+  it('signup maps the legacy SALES env value to the USER role', async () => {
+    (authPort.signUp as jest.Mock).mockResolvedValue({
+      subject: { subjectId: 'sub', email: 'a@b.c' },
+      tokens: sampleTokens,
+    });
+    (identityAccess.ensureLocalUser as jest.Mock).mockResolvedValue(sampleUser);
+    await service.signUp({ email: 'a@b.c', password: 'Password1!', displayName: 'A' });
+    expect(identityAccess.ensureLocalUser).toHaveBeenCalledWith(
+      expect.objectContaining({ defaultRoleCode: 'USER' }),
+    );
+  });
+
+  it('signup defaults to USER when DEFAULT_SIGNUP_ROLE is unset', async () => {
+    const previous = configMap.DEFAULT_SIGNUP_ROLE;
+    delete configMap.DEFAULT_SIGNUP_ROLE;
+    try {
+      (authPort.signUp as jest.Mock).mockResolvedValue({
+        subject: { subjectId: 'sub', email: 'a@b.c' },
+        tokens: sampleTokens,
+      });
+      (identityAccess.ensureLocalUser as jest.Mock).mockResolvedValue(sampleUser);
+      await service.signUp({ email: 'a@b.c', password: 'Password1!', displayName: 'A' });
+      expect(identityAccess.ensureLocalUser).toHaveBeenCalledWith(
+        expect.objectContaining({ defaultRoleCode: 'USER' }),
+      );
+    } finally {
+      configMap.DEFAULT_SIGNUP_ROLE = previous;
+    }
+  });
+
   it('signup without session returns email confirmation pending', async () => {
     (authPort.signUp as jest.Mock).mockResolvedValue({
       subject: { subjectId: 'sub', email: 'a@b.c' },

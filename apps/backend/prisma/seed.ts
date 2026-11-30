@@ -332,12 +332,8 @@ const ROLE_GROUPS: Record<string, string[]> = {
     'system.config',
     'fields.manage',
   ],
-  MANAGER: ['crm.manage', 'legal.read_write', 'finance.read', 'order.approve', 'service.full'],
-  LAWYER: ['legal.full', 'crm.read', 'order.view'],
-  LEGAL_ASSISTANT: ['legal.support', 'crm.read'],
-  ACCOUNTING: ['finance.full', 'crm.read'],
-  SALES: ['crm.full', 'lead.full', 'order.create_own', 'service.full'],
-  COLLABORATOR: ['collab.portal'],
+  // Only three roles exist (2026-11-29 cleanup). Finer access is built from custom groups in the UI.
+  USER: ['crm.full', 'lead.full', 'order.create_own', 'service.full'],
 };
 async function wipe() {
   // Leaf → root
@@ -413,12 +409,7 @@ async function seedIdentity() {
   const roleMeta: Record<string, string> = {
     SUPER_ADMIN: 'Super Admin',
     ADMIN: 'Admin',
-    MANAGER: 'Manager',
-    LAWYER: 'Lawyer',
-    LEGAL_ASSISTANT: 'Legal Assistant',
-    ACCOUNTING: 'Accounting',
-    SALES: 'Sales',
-    COLLABORATOR: 'Collaborator (CTV)',
+    USER: 'User',
   };
 
   for (const [code, name] of Object.entries(roleMeta)) {
@@ -457,7 +448,7 @@ async function seedIdentity() {
       email: 'manager@dyn.local',
       displayName: 'Manager Seed',
       status: 'ACTIVE',
-      role: 'MANAGER',
+      role: 'USER',
       authSubjectId: 'seed-manager',
     },
     {
@@ -465,7 +456,7 @@ async function seedIdentity() {
       email: 'sales@dyn.local',
       displayName: 'Sales Seed',
       status: 'ACTIVE',
-      role: 'SALES',
+      role: 'USER',
       authSubjectId: 'seed-sales',
     },
     {
@@ -473,7 +464,7 @@ async function seedIdentity() {
       email: 'sales2@dyn.local',
       displayName: 'Sales Other',
       status: 'ACTIVE',
-      role: 'SALES',
+      role: 'USER',
       authSubjectId: 'seed-sales-other',
     },
     {
@@ -481,7 +472,7 @@ async function seedIdentity() {
       email: 'lawyer@dyn.local',
       displayName: 'Lawyer Seed',
       status: 'ACTIVE',
-      role: 'LAWYER',
+      role: 'USER',
       authSubjectId: 'seed-lawyer',
     },
     {
@@ -489,7 +480,7 @@ async function seedIdentity() {
       email: 'accounting@dyn.local',
       displayName: 'Accounting Seed',
       status: 'ACTIVE',
-      role: 'ACCOUNTING',
+      role: 'USER',
       authSubjectId: 'seed-accounting',
     },
     {
@@ -497,7 +488,7 @@ async function seedIdentity() {
       email: 'ctv@dyn.local',
       displayName: 'CTV Seed',
       status: 'ACTIVE',
-      role: 'COLLABORATOR',
+      role: 'USER',
       authSubjectId: 'seed-ctv',
     },
     {
@@ -505,7 +496,7 @@ async function seedIdentity() {
       email: 'suspended@dyn.local',
       displayName: 'Suspended Seed',
       status: 'SUSPENDED',
-      role: 'SALES',
+      role: 'USER',
       authSubjectId: 'seed-suspended',
     },
   ];
@@ -715,7 +706,7 @@ async function seedDomainData() {
             id: IDS.stage1,
             name: 'Intake',
             sortOrder: 1,
-            responsibleRoleCode: 'LEGAL_ASSISTANT',
+            responsibleRoleCode: 'USER',
             requirements: {
               create: [{ type: 'DOCUMENT', configJson: { required: ['POA'] } }],
             },
@@ -724,7 +715,7 @@ async function seedDomainData() {
             id: IDS.stage2,
             name: 'In Progress',
             sortOrder: 2,
-            responsibleRoleCode: 'LAWYER',
+            responsibleRoleCode: 'USER',
           },
         ],
       },

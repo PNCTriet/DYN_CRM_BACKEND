@@ -43,9 +43,18 @@ export interface GoogleOAuthCompleteResult {
   session: SessionResponse;
 }
 
+/** Role codes removed in the 2026-11-29 cleanup. Old env values keep working. */
+const LEGACY_ROLE_ALIASES: Record<string, string> = { SALES: 'USER' };
+
 @Injectable()
 export class AuthApplicationService {
   private readonly logger = new Logger(AuthApplicationService.name);
+
+  /** Default role for password signup and first Google login (DEFAULT_SIGNUP_ROLE, default USER). */
+  private defaultSignupRole(): string {
+    const raw = this.config.get<string>('DEFAULT_SIGNUP_ROLE')?.trim() || 'USER';
+    return LEGACY_ROLE_ALIASES[raw] ?? raw;
+  }
 
   constructor(
     private readonly authPort: AuthPort,
@@ -66,7 +75,7 @@ export class AuthApplicationService {
       authSubjectId: subject.subjectId,
       email: subject.email ?? dto.email,
       displayName: dto.displayName,
-      defaultRoleCode: this.config.get<string>('DEFAULT_SIGNUP_ROLE') ?? 'SALES',
+      defaultRoleCode: this.defaultSignupRole(),
     });
 
     if (!tokens) {
@@ -91,7 +100,7 @@ export class AuthApplicationService {
         authSubjectId: subject.subjectId,
         email: subject.email ?? dto.email,
         displayName: subject.email?.split('@')[0] ?? 'User',
-        defaultRoleCode: this.config.get<string>('DEFAULT_SIGNUP_ROLE') ?? 'SALES',
+        defaultRoleCode: this.defaultSignupRole(),
       });
     }
     return this.toSession(tokens, user);

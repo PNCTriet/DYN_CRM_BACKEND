@@ -69,7 +69,7 @@ Authorization: Bearer <accessToken>
 {
   "requiresEmailConfirmation": true,
   "message": "Account created. Confirm email… then POST /auth/login",
-  "user": { "id": "…", "email": "…", "permissions": [], "roleCodes": ["SALES"], … }
+  "user": { "id": "…", "email": "…", "permissions": [], "roleCodes": ["USER"], … }
 }
 ```
 
@@ -166,7 +166,7 @@ Ai có Gmail cũng bấm login được, nên user Google mới **không** đư�
 | | Google lần đầu | `POST /auth/signup` (email/password) |
 |---|---|---|
 | `status` | `PENDING_APPROVAL` | `ACTIVE` |
-| Role | không có | `DEFAULT_SIGNUP_ROLE` (mặc định `SALES`) |
+| Role | không có | `DEFAULT_SIGNUP_ROLE` (mặc định `USER`; giá trị cũ `SALES` được tự map sang `USER`) |
 
 Login vẫn thành công và trả token thật — `PENDING_APPROVAL` **không** bị `AuthGuard` chặn, để FE gọi được `/auth/me`. Nhưng vì không có role nên `permissions` rỗng, mọi endpoint có `@RequirePermission` trả **403**.
 
@@ -175,7 +175,7 @@ FE dựa vào `/auth/me`: `status` ∈ `PENDING_APPROVAL | INVITED`, hoặc `rol
 Admin duyệt bằng hai lệnh (đều cần `user.manage`):
 
 ```http
-PUT   /users/:id/roles   { "roleCodes": ["SALES"] }
+PUT   /users/:id/roles   { "roleCodes": ["USER"] }
 PATCH /users/:id         { "status": "ACTIVE" }
 ```
 
@@ -308,7 +308,7 @@ Seed users **chưa** có password Supabase — muốn login thật: dùng `/auth
 | `SUPABASE_URL` | Project URL |
 | `SUPABASE_PUBLISHABLE_KEY` | Auth client key |
 | `AUTH_MODE` | `test` = cho phép `test:` tokens + JWT; set `supabase` để chỉ JWT |
-| `DEFAULT_SIGNUP_ROLE` | default `SALES` (cả signup + Google lần đầu) |
+| `DEFAULT_SIGNUP_ROLE` | default `USER` (cả signup + Google lần đầu). `SALES` cũ tự map sang `USER` |
 | `PASSWORD_RESET_REDIRECT_URL` | optional default redirect |
 | `OAUTH_REDIRECT_ALLOW_PREFIX` | Prefix(es) cho phép của FE `redirectTo` (comma-separated) |
 | `OAUTH_SUCCESS_REDIRECT_URL` | Default FE callback nếu không truyền `redirectTo` |

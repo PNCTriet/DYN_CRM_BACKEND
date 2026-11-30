@@ -62,12 +62,9 @@ Unknown permission ⇒ **deny**.
 |-----------|-------------------------------|
 | SUPER_ADMIN | all groups |
 | ADMIN | identity.admin, crm.full, legal.full, finance.full, collab.admin, system.config |
-| MANAGER | crm.manage, legal.read_write, finance.read, order.approve |
-| LAWYER | legal.full, crm.read, order.view |
-| LEGAL_ASSISTANT | legal.support, crm.read |
-| ACCOUNTING | finance.full, crm.read, order.view |
-| SALES | crm.full, lead.full, order.create_own |
-| COLLABORATOR | collab.portal (own requests, assigned customers, own commission.view) |
+| USER | crm.full, lead.full, order.create_own, service.full (default role for new signups) |
+
+Only three roles exist since 2026-11-29: `SUPER_ADMIN`, `ADMIN`, `USER`. `SALES` was renamed to `USER`. `MANAGER`, `LAWYER`, `LEGAL_ASSISTANT`, `ACCOUNTING` and `COLLABORATOR` were removed; users who held only those roles were moved to `USER` (migration `20261129180000_roles_cleanup_user_default`). Finer access is built from custom permission groups (for example `custom.chuyen_vien`) attached to a role in the UI.
 
 Exact group membership is seed data — adjust without code changes.
 

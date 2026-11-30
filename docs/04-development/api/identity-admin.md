@@ -17,7 +17,7 @@ Admin seed token: `test:11111111-1111-4111-8111-111111111101` (role ADMIN có `i
 | POST | `/users` | Create local user |
 | PATCH | `/users/:id` | Update profile / status |
 | DELETE | `/users/:id` | Soft-delete → `DEACTIVATED` |
-| PUT | `/users/:id/roles` | Replace roles `{ roleCodes: ["SALES"] }` |
+| PUT | `/users/:id/roles` | Replace roles `{ roleCodes: ["USER"] }`. Only `SUPER_ADMIN`, `ADMIN`, `USER` exist |
 
 ### Create body
 
