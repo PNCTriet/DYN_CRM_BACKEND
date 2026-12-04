@@ -226,15 +226,24 @@ describe('Order commission members', () => {
       ['legal-1', 'MANAGER', '10'],
       ['legal-1', 'LEGAL', '5'],
     ]);
-    await expect(
-      service.update(admin, 'order-1', {
-        commissionMembers: [
-          { userId: 'boss-1', role: 'MANAGER' },
-          { userId: 'boss-2', role: 'MANAGER' },
-          { userId: 'legal-1', role: 'LEGAL' },
-        ],
-      }),
-    ).rejects.toBeInstanceOf(BadRequestException);
+    // Nhiều Phụ trách, mỗi người % riêng.
+    (repo.replaceCommissionMembers as jest.Mock).mockClear();
+    await service.update(admin, 'order-1', {
+      commissionMembers: [
+        { userId: 'boss-1', role: 'MANAGER' },
+        { userId: 'boss-2', role: 'MANAGER', percent: 7 },
+        { userId: 'legal-1', role: 'LEGAL' },
+      ],
+    });
+    const [, many] = (repo.replaceCommissionMembers as jest.Mock).mock
+      .calls[0];
+    expect(
+      many.map((m: Member) => [m.userId, m.role, m.percent.toString()]),
+    ).toEqual([
+      ['boss-1', 'MANAGER', '10'],
+      ['boss-2', 'MANAGER', '7'],
+      ['legal-1', 'LEGAL', '5'],
+    ]);
 
     await expect(
       service.update(admin, 'order-1', {

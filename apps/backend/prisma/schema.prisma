@@ -751,7 +751,7 @@ model Expense {
   @@map("expenses")
 }
 
-/// Người hưởng hoa hồng trên đơn (lương). role: FANPAGE (tối đa 1) | MANAGER (Phụ trách, tối đa 1) | LEGAL (1+).
+/// Người hưởng hoa hồng trên đơn (lương). role: FANPAGE (tối đa 1) | MANAGER (Phụ trách, 0+) | LEGAL (1+).
 /// percent mặc định theo vai trò: FANPAGE 0, MANAGER 10, LEGAL 5. Chỉ người có commission.edit được sửa.
 model OrderCommissionMember {
   id              String   @id @default(uuid()) @db.Uuid

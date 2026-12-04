@@ -70,7 +70,7 @@ export class UpdateOrderDto {
   @ApiPropertyOptional({
     type: [CommissionMemberInputDto],
     description:
-      'Thay toàn bộ danh sách người hưởng hoa hồng. Bỏ trống để giữ nguyên. Cần quyền commission.edit. FANPAGE và MANAGER tối đa 1 người, LEGAL ít nhất 1 người. % mặc định: FANPAGE 0, MANAGER 10, LEGAL 5.',
+      'Thay toàn bộ danh sách người hưởng hoa hồng. Bỏ trống để giữ nguyên. Cần quyền commission.edit. FANPAGE tối đa 1 người, MANAGER không giới hạn, LEGAL ít nhất 1 người. % mặc định: FANPAGE 0, MANAGER 10, LEGAL 5.',
   })
   @IsOptional()
   @IsArray()
