@@ -193,7 +193,7 @@ export class OrderResponseDto {
     dto.commissionMembers = [...(record.commissionMembers ?? [])]
       .sort(
         (a, b) =>
-          (a.role === 'FANPAGE' ? 0 : 1) - (b.role === 'FANPAGE' ? 0 : 1) ||
+          roleOrder(a.role) - roleOrder(b.role) ||
           a.createdAt.getTime() - b.createdAt.getTime(),
       )
       .map((m) => ({
@@ -228,4 +228,9 @@ export class OrderResponseDto {
       names.collaboratorName ?? record.collaborator?.displayName ?? null;
     return dto;
   }
+}
+
+const ROLE_ORDER: Record<string, number> = { FANPAGE: 0, MANAGER: 1, LEGAL: 2 };
+function roleOrder(role: string): number {
+  return ROLE_ORDER[role] ?? 3;
 }

@@ -136,10 +136,15 @@ describe('Order commission members', () => {
     stored = row([member('legal-1', 'LEGAL')]);
   });
 
-  it('create without commission.edit: assignee becomes Legal at 5%', async () => {
-    await service.create(legalUser, createDto());
+  it('create without commission.edit: assignee is Manager 10%, creator is Legal 5%', async () => {
+    await service.create(legalUser, createDto({ assignedUserId: 'boss-1' }));
     const data = (repo.create as jest.Mock).mock.calls[0][0];
     expect(data.commissionMembers.create).toEqual([
+      expect.objectContaining({
+        userId: 'boss-1',
+        role: 'MANAGER',
+        percent: new Prisma.Decimal(10),
+      }),
       expect.objectContaining({
         userId: 'legal-1',
         role: 'LEGAL',
@@ -189,6 +194,7 @@ describe('Order commission members', () => {
         { userId: 'fan-1', role: 'FANPAGE', percent: 5 },
         { userId: 'legal-1', role: 'LEGAL', percent: 10 },
         { userId: 'legal-2', role: 'LEGAL' },
+        { userId: 'boss-1', role: 'MANAGER' },
       ],
     });
     const [, members] = (repo.replaceCommissionMembers as jest.Mock).mock
@@ -199,7 +205,36 @@ describe('Order commission members', () => {
       ['fan-1', 'FANPAGE', '5'],
       ['legal-1', 'LEGAL', '10'],
       ['legal-2', 'LEGAL', '5'],
+      ['boss-1', 'MANAGER', '10'],
     ]);
+
+    // Mặc định Fanpage 0%; một người được vừa Phụ trách vừa Pháp lý.
+    (repo.replaceCommissionMembers as jest.Mock).mockClear();
+    await service.update(admin, 'order-1', {
+      commissionMembers: [
+        { userId: 'fan-1', role: 'FANPAGE' },
+        { userId: 'legal-1', role: 'MANAGER' },
+        { userId: 'legal-1', role: 'LEGAL' },
+      ],
+    });
+    const [, both] = (repo.replaceCommissionMembers as jest.Mock).mock
+      .calls[0];
+    expect(
+      both.map((m: Member) => [m.userId, m.role, m.percent.toString()]),
+    ).toEqual([
+      ['fan-1', 'FANPAGE', '0'],
+      ['legal-1', 'MANAGER', '10'],
+      ['legal-1', 'LEGAL', '5'],
+    ]);
+    await expect(
+      service.update(admin, 'order-1', {
+        commissionMembers: [
+          { userId: 'boss-1', role: 'MANAGER' },
+          { userId: 'boss-2', role: 'MANAGER' },
+          { userId: 'legal-1', role: 'LEGAL' },
+        ],
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
 
     await expect(
       service.update(admin, 'order-1', {
@@ -227,6 +262,22 @@ describe('Order commission members', () => {
     ).toEqual([
       ['fan-1', 'FANPAGE', '5'],
       ['legal-9', 'LEGAL', '8'],
+    ]);
+  });
+
+  it('reassigning moves the Manager share, Legal stays with the creator', async () => {
+    stored = row([
+      member('legal-1', 'MANAGER', '10'),
+      member('legal-1', 'LEGAL', '5'),
+    ]);
+    await service.update(admin, 'order-1', { assignedUserId: 'boss-1' });
+    const [, members] = (repo.replaceCommissionMembers as jest.Mock).mock
+      .calls[0];
+    expect(
+      members.map((m: Member) => [m.userId, m.role, m.percent.toString()]),
+    ).toEqual([
+      ['boss-1', 'MANAGER', '10'],
+      ['legal-1', 'LEGAL', '5'],
     ]);
   });
 

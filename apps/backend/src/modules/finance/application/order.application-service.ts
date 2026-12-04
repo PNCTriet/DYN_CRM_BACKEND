@@ -35,6 +35,7 @@ import {
   COMMISSION_EDIT_PERMISSION,
   CommissionMemberInputDto,
   DEFAULT_COMMISSION_PERCENT,
+  DEFAULT_ROLE_PERCENT,
 } from './dto/commission-member.dto';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { ExpenseResponseDto } from './dto/expense.dto';
@@ -80,6 +81,11 @@ export class OrderApplicationService {
         : [
             {
               userId: dto.assignedUserId,
+              role: 'MANAGER',
+              percent: new Prisma.Decimal(DEFAULT_ROLE_PERCENT.MANAGER),
+            },
+            {
+              userId: dto.submitterUserId ?? user.id,
               role: 'LEGAL',
               percent: new Prisma.Decimal(
                 dto.commissionPercent ?? DEFAULT_COMMISSION_PERCENT,
@@ -734,14 +740,24 @@ export class OrderApplicationService {
     }
   }
 
-  /** FANPAGE tối đa 1, LEGAL ít nhất 1, không trùng, người dùng đang hoạt động. */
+  /**
+   * FANPAGE tối đa 1, MANAGER tối đa 1, LEGAL ít nhất 1, không trùng vai trò,
+   * người dùng đang hoạt động. Một người được giữ nhiều vai trò khác nhau.
+   */
   private async normalizeMembers(input: CommissionMemberInputDto[]) {
     const fanpage = input.filter((m) => m.role === 'FANPAGE');
+    const manager = input.filter((m) => m.role === 'MANAGER');
     const legal = input.filter((m) => m.role === 'LEGAL');
     if (fanpage.length > 1) {
       throw new BadRequestException({
         message: 'Only one Fanpage specialist per order',
         code: 'COMMISSION_FANPAGE_MAX_ONE',
+      });
+    }
+    if (manager.length > 1) {
+      throw new BadRequestException({
+        message: 'Only one manager per order',
+        code: 'COMMISSION_MANAGER_MAX_ONE',
       });
     }
     if (legal.length === 0) {
@@ -767,14 +783,17 @@ export class OrderApplicationService {
     return input.map((m) => ({
       userId: m.userId,
       role: m.role,
-      percent: new Prisma.Decimal(m.percent ?? DEFAULT_COMMISSION_PERCENT),
+      percent: new Prisma.Decimal(
+        m.percent ?? DEFAULT_ROLE_PERCENT[m.role] ?? DEFAULT_COMMISSION_PERCENT,
+      ),
     }));
   }
 
   /**
-   * Đổi người phụ trách: nếu đơn chỉ có đúng một Chuyên viên Pháp lý và đó là người
-   * phụ trách cũ (mặc định khi tạo), chuyển phần đó sang người mới, giữ %.
-   * Danh sách đã được chia tay thì giữ nguyên.
+   * Đổi người phụ trách: phần Phụ trách (MANAGER) đang thuộc người phụ trách cũ
+   * thì chuyển sang người mới, giữ %. Đơn cũ chưa có Phụ trách: nếu chỉ có đúng
+   * một Chuyên viên Pháp lý và đó là người phụ trách cũ, chuyển phần đó.
+   * Các phần khác giữ nguyên.
    */
   private async followAssignee(
     snapshot: {
@@ -786,16 +805,27 @@ export class OrderApplicationService {
     actorId: string,
   ) {
     const members = snapshot.members ?? [];
-    const legal = members.filter((m) => m.role === 'LEGAL');
-    if (legal.length !== 1 || legal[0].userId !== snapshot.assignedUserId)
-      return;
+    const managers = members.filter((m) => m.role === 'MANAGER');
+    let role: string;
+    if (managers.length > 0) {
+      if (managers[0].userId !== snapshot.assignedUserId) return;
+      role = 'MANAGER';
+    } else {
+      const legal = members.filter((m) => m.role === 'LEGAL');
+      if (legal.length !== 1 || legal[0].userId !== snapshot.assignedUserId)
+        return;
+      role = 'LEGAL';
+    }
+    const moving = members.find(
+      (m) => m.role === role && m.userId === snapshot.assignedUserId,
+    );
     await this.repo.replaceCommissionMembers(
       snapshot.id,
       members
-        .filter((m) => !(m.role === 'LEGAL' && m.userId === newAssigneeId))
+        .filter((m) => !(m.role === role && m.userId === newAssigneeId))
         .map((m) =>
-          m === legal[0]
-            ? { userId: newAssigneeId, role: 'LEGAL', percent: m.percent }
+          m === moving
+            ? { userId: newAssigneeId, role, percent: m.percent }
             : { userId: m.userId, role: m.role, percent: m.percent },
         ),
       actorId,
