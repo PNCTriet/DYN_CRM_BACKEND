@@ -31,6 +31,11 @@ import {
 } from '../infrastructure/prisma/order.repository';
 import { PaymentRepository } from '../infrastructure/prisma/payment.repository';
 import { NotificationPublisher } from '../../communication/application/notification.publisher';
+import {
+  COMMISSION_EDIT_PERMISSION,
+  CommissionMemberInputDto,
+  DEFAULT_COMMISSION_PERCENT,
+} from './dto/commission-member.dto';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { ExpenseResponseDto } from './dto/expense.dto';
 import { ListOrdersQueryDto } from './dto/list-orders-query.dto';
@@ -48,9 +53,7 @@ import {
 } from './dto/payment-schedule.dto';
 import { UpdateOrderDto } from './dto/update-order.dto';
 
-type OrderRow = NonNullable<
-  Awaited<ReturnType<OrderRepository['findById']>>
->;
+type OrderRow = NonNullable<Awaited<ReturnType<OrderRepository['findById']>>>;
 
 @Injectable()
 export class OrderApplicationService {
@@ -67,7 +70,22 @@ export class OrderApplicationService {
   ) {}
 
   async create(user: AuthUser, dto: CreateOrderDto): Promise<OrderResponseDto> {
+    if (dto.commissionPercent != null || dto.commissionMembers !== undefined) {
+      this.assertCommissionEdit(user);
+    }
     await this.assertRefs(dto.contractId, dto.customerId, dto.serviceId);
+    const members =
+      dto.commissionMembers !== undefined
+        ? await this.normalizeMembers(dto.commissionMembers)
+        : [
+            {
+              userId: dto.assignedUserId,
+              role: 'LEGAL',
+              percent: new Prisma.Decimal(
+                dto.commissionPercent ?? DEFAULT_COMMISSION_PERCENT,
+              ),
+            },
+          ];
     const created = await this.repo.create({
       orderNumber: dto.orderNumber,
       contract: { connect: { id: dto.contractId } },
@@ -88,6 +106,13 @@ export class OrderApplicationService {
       ...(dto.commissionPercent != null
         ? { commissionPercent: new Prisma.Decimal(dto.commissionPercent) }
         : {}),
+      commissionMembers: {
+        create: members.map((m) => ({
+          ...m,
+          createdByUserId: user.id,
+          updatedByUserId: user.id,
+        })),
+      },
       createdByUserId: user.id,
       updatedByUserId: user.id,
     });
@@ -184,6 +209,7 @@ export class OrderApplicationService {
     dto: UpdateOrderDto,
   ): Promise<OrderResponseDto> {
     const existing = await this.requireScoped(user, id, 'update');
+    const before = assigneeSnapshot(existing);
     const customerChanging =
       dto.customerId !== undefined && dto.customerId !== existing.customerId;
     const serviceChanging =
@@ -219,6 +245,16 @@ export class OrderApplicationService {
         throw new ForbiddenException('Missing permission: order.assign');
       }
     }
+    const percentChanging =
+      dto.commissionPercent !== undefined &&
+      !sameDecimal(dto.commissionPercent, existing.commissionPercent);
+    if (percentChanging || dto.commissionMembers !== undefined) {
+      this.assertCommissionEdit(user);
+    }
+    const members =
+      dto.commissionMembers !== undefined
+        ? await this.normalizeMembers(dto.commissionMembers)
+        : undefined;
 
     const deadline =
       dto.deadline === undefined
@@ -254,7 +290,7 @@ export class OrderApplicationService {
           ...(dto.reviewerUserId !== undefined
             ? { reviewerUserId: dto.reviewerUserId }
             : {}),
-          ...(dto.commissionPercent !== undefined
+          ...(percentChanging && dto.commissionPercent !== undefined
             ? {
                 commissionPercent:
                   dto.commissionPercent === null
@@ -298,6 +334,11 @@ export class OrderApplicationService {
       }
       throw error;
     }
+    if (members) {
+      await this.repo.replaceCommissionMembers(id, members, user.id);
+    } else if (assigneeChanging && dto.assignedUserId) {
+      await this.followAssignee(before, dto.assignedUserId, user.id);
+    }
     return this.toDtoById(id);
   }
 
@@ -307,11 +348,13 @@ export class OrderApplicationService {
     dto: AssignOrderDto,
   ): Promise<OrderResponseDto> {
     const existing = await this.requireScoped(user, id, 'update');
+    const before = assigneeSnapshot(existing);
     await this.repo.update(id, {
       assignedUserId: dto.assignedUserId,
       updatedByUserId: user.id,
     });
     if (existing.assignedUserId !== dto.assignedUserId) {
+      await this.followAssignee(before, dto.assignedUserId, user.id);
       await this.notifyAssignee({
         actorId: user.id,
         assigneeId: dto.assignedUserId,
@@ -396,21 +439,29 @@ export class OrderApplicationService {
 
       if (refundAmount > 0) {
         const verified = payments
-          .filter((p) => p.verificationStatus === PaymentVerificationStatus.VERIFIED)
+          .filter(
+            (p) => p.verificationStatus === PaymentVerificationStatus.VERIFIED,
+          )
           .reduce((sum, p) => sum.plus(p.amount), new Prisma.Decimal(0));
         if (new Prisma.Decimal(refundAmount).greaterThan(verified)) {
           throw new BadRequestException({
-            message: 'Refund is larger than the money collected on this contract',
+            message:
+              'Refund is larger than the money collected on this contract',
             code: 'REFUND_TOO_LARGE',
           });
         }
       }
 
-      const adjusted: { paymentId: string | null; scheduleLineId: string | null; amount: string }[] = [];
+      const adjusted: {
+        paymentId: string | null;
+        scheduleLineId: string | null;
+        amount: string;
+      }[] = [];
       for (const adj of dto.installmentAdjustments ?? []) {
         if (!adj.paymentId && !adj.scheduleLineId) {
           throw new BadRequestException({
-            message: 'Each installment adjustment needs paymentId or scheduleLineId',
+            message:
+              'Each installment adjustment needs paymentId or scheduleLineId',
             code: 'ADJUSTMENT_TARGET_REQUIRED',
           });
         }
@@ -425,7 +476,9 @@ export class OrderApplicationService {
               code: 'ADJUSTMENT_NOT_IN_CONTRACT',
             });
           }
-          if (payment.verificationStatus !== PaymentVerificationStatus.RECORDED) {
+          if (
+            payment.verificationStatus !== PaymentVerificationStatus.RECORDED
+          ) {
             throw new BadRequestException({
               message: 'Only unpaid installments can be adjusted',
               code: 'ADJUSTMENT_ALREADY_PAID',
@@ -513,8 +566,16 @@ export class OrderApplicationService {
       }
 
       const invoices = await tx.vatInvoice.findMany({
-        where: { orderId: id, status: { in: [InvoiceStatus.DRAFT, InvoiceStatus.ISSUED] } },
-        select: { id: true, invoiceNumber: true, status: true, grossAmount: true },
+        where: {
+          orderId: id,
+          status: { in: [InvoiceStatus.DRAFT, InvoiceStatus.ISSUED] },
+        },
+        select: {
+          id: true,
+          invoiceNumber: true,
+          status: true,
+          grossAmount: true,
+        },
       });
       const drafts = invoices.filter((v) => v.status === InvoiceStatus.DRAFT);
       if (drafts.length > 0) {
@@ -596,7 +657,11 @@ export class OrderApplicationService {
     });
 
     if (result.refundExpenseId) {
-      await this.notifyRefundApprovers(user.id, result.refundExpenseId, existing.orderNumber);
+      await this.notifyRefundApprovers(
+        user.id,
+        result.refundExpenseId,
+        existing.orderNumber,
+      );
     }
     return { order: await this.toDtoById(id), ...result };
   }
@@ -660,6 +725,83 @@ export class OrderApplicationService {
     return (await this.toDtos([record]))[0];
   }
 
+  private assertCommissionEdit(user: AuthUser) {
+    if (!user.permissions.includes(COMMISSION_EDIT_PERMISSION)) {
+      throw new ForbiddenException({
+        message: `Missing permission: ${COMMISSION_EDIT_PERMISSION}`,
+        code: 'COMMISSION_EDIT_FORBIDDEN',
+      });
+    }
+  }
+
+  /** FANPAGE tối đa 1, LEGAL ít nhất 1, không trùng, người dùng đang hoạt động. */
+  private async normalizeMembers(input: CommissionMemberInputDto[]) {
+    const fanpage = input.filter((m) => m.role === 'FANPAGE');
+    const legal = input.filter((m) => m.role === 'LEGAL');
+    if (fanpage.length > 1) {
+      throw new BadRequestException({
+        message: 'Only one Fanpage specialist per order',
+        code: 'COMMISSION_FANPAGE_MAX_ONE',
+      });
+    }
+    if (legal.length === 0) {
+      throw new BadRequestException({
+        message: 'At least one Legal specialist is required',
+        code: 'COMMISSION_LEGAL_REQUIRED',
+      });
+    }
+    const keys = new Set(input.map((m) => `${m.role}:${m.userId}`));
+    if (keys.size !== input.length) {
+      throw new BadRequestException({
+        message: 'Duplicate commission member',
+        code: 'COMMISSION_MEMBER_DUPLICATE',
+      });
+    }
+    const ids = [...new Set(input.map((m) => m.userId))];
+    if ((await this.repo.countActiveUsers(ids)) !== ids.length) {
+      throw new BadRequestException({
+        message: 'Commission members must be ACTIVE users',
+        code: 'COMMISSION_MEMBER_INACTIVE',
+      });
+    }
+    return input.map((m) => ({
+      userId: m.userId,
+      role: m.role,
+      percent: new Prisma.Decimal(m.percent ?? DEFAULT_COMMISSION_PERCENT),
+    }));
+  }
+
+  /**
+   * Đổi người phụ trách: nếu đơn chỉ có đúng một Chuyên viên Pháp lý và đó là người
+   * phụ trách cũ (mặc định khi tạo), chuyển phần đó sang người mới, giữ %.
+   * Danh sách đã được chia tay thì giữ nguyên.
+   */
+  private async followAssignee(
+    snapshot: {
+      id: string;
+      assignedUserId: string;
+      members: OrderRow['commissionMembers'];
+    },
+    newAssigneeId: string,
+    actorId: string,
+  ) {
+    const members = snapshot.members ?? [];
+    const legal = members.filter((m) => m.role === 'LEGAL');
+    if (legal.length !== 1 || legal[0].userId !== snapshot.assignedUserId)
+      return;
+    await this.repo.replaceCommissionMembers(
+      snapshot.id,
+      members
+        .filter((m) => !(m.role === 'LEGAL' && m.userId === newAssigneeId))
+        .map((m) =>
+          m === legal[0]
+            ? { userId: newAssigneeId, role: 'LEGAL', percent: m.percent }
+            : { userId: m.userId, role: m.role, percent: m.percent },
+        ),
+      actorId,
+    );
+  }
+
   private async toDtos(rows: OrderRow[]): Promise<OrderResponseDto[]> {
     if (rows.length === 0) return [];
     const [customers, users] = await Promise.all([
@@ -669,6 +811,7 @@ export class OrderApplicationService {
           r.assignedUserId,
           r.submitterUserId,
           r.reviewerUserId,
+          ...(r.commissionMembers ?? []).map((m) => m.userId),
         ]),
       ),
     ]);
@@ -682,6 +825,7 @@ export class OrderApplicationService {
           ? (users.get(r.reviewerUserId) ?? null)
           : null,
         collaboratorName: r.collaborator?.displayName ?? null,
+        userNames: users,
       }),
     );
   }
@@ -774,4 +918,20 @@ export class OrderApplicationService {
     if (!ok) throw new ForbiddenException('Outside data scope');
     return record;
   }
+}
+
+function sameDecimal(
+  next: number | null,
+  current: Prisma.Decimal | null | undefined,
+): boolean {
+  if (next === null) return current == null;
+  return current != null && current.equals(new Prisma.Decimal(next));
+}
+
+function assigneeSnapshot(row: OrderRow) {
+  return {
+    id: row.id,
+    assignedUserId: row.assignedUserId,
+    members: [...(row.commissionMembers ?? [])],
+  };
 }

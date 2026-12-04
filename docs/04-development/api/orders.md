@@ -180,3 +180,19 @@ Clear deadline and Zalo: `{ "deadline": null, "zaloGroupUrl": null }`.
 - Order không tồn tại / ngoài scope → 404 / 403
 
 **POST** body: `{ lines: [{ dueDate?, amount, sortOrder }] }` — creates or replaces schedule.
+
+## Người hưởng hoa hồng (`commissionMembers`, 2026-12-04)
+
+Mỗi đơn có danh sách người tính lương:
+
+```ts
+commissionMembers: { userId: string; userName: string | null; role: 'FANPAGE' | 'LEGAL'; percent: string }[];
+```
+
+- `FANPAGE`: tối đa 1 người. `LEGAL` (Chuyên viên Pháp lý): ít nhất 1 người. `percent` mặc định 5.
+- POST /orders: bỏ trống → người phụ trách (`assignedUserId`) là `LEGAL` 5%.
+- POST/PATCH gửi `commissionMembers` (thay cả danh sách) hoặc đổi `commissionPercent` cần quyền **`commission.edit`**, thiếu → 403 `COMMISSION_EDIT_FORBIDDEN`. Gửi lại đúng `commissionPercent` cũ thì không bị chặn.
+- Đổi người phụ trách: nếu đơn chỉ có 1 `LEGAL` và đó là người phụ trách cũ, phần đó chuyển sang người mới (giữ %).
+- Phạm vi OWN: người phụ trách **hoặc** người có trong `commissionMembers` đều thấy và sửa được đơn.
+- `commission.edit` thuộc nhóm `finance.full` (Quản trị, Siêu quản trị). Lỗi 400: `COMMISSION_LEGAL_REQUIRED`, `COMMISSION_FANPAGE_MAX_ONE`, `COMMISSION_MEMBER_DUPLICATE`, `COMMISSION_MEMBER_INACTIVE`.
+- Công thức lương (FE): G = thu đã xác minh − chi đã duyệt của đơn trong tháng; Fanpage = G × %; xăng xe 100.000đ/đơn (một lần, tháng đầu có thu) chia đều cho LEGAL; G còn lại = G − Fanpage − xăng xe; mỗi LEGAL = G còn lại × % riêng + phần xăng xe.

@@ -625,6 +625,7 @@ model Order {
   expenses         Expense[]
   commissions      Commission[]
   documents        DocumentMetadata[]
+  commissionMembers OrderCommissionMember[]
 
   @@index([contractId])
   @@index([customerId])
@@ -748,6 +749,26 @@ model Expense {
   @@index([orderId])
   @@index([status])
   @@map("expenses")
+}
+
+/// Người hưởng hoa hồng trên đơn (lương). role: FANPAGE (tối đa 1) | LEGAL (1+).
+/// percent mặc định 5. Chỉ người có commission.edit được sửa.
+model OrderCommissionMember {
+  id              String   @id @default(uuid()) @db.Uuid
+  orderId         String   @map("order_id") @db.Uuid
+  userId          String   @map("user_id") @db.Uuid
+  role            String
+  percent         Decimal  @default(5) @db.Decimal(5, 2)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdByUserId String?  @map("created_by_user_id") @db.Uuid
+  updatedByUserId String?  @map("updated_by_user_id") @db.Uuid
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@unique([orderId, userId, role])
+  @@index([userId])
+  @@map("order_commission_members")
 }
 
 model Commission {
