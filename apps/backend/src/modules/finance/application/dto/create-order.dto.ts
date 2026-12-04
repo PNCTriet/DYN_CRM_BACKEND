@@ -87,7 +87,7 @@ export class CreateOrderDto {
   @ApiPropertyOptional({
     type: [CommissionMemberInputDto],
     description:
-      'Người hưởng hoa hồng. Bỏ trống: người phụ trách là Phụ trách (MANAGER) 10%, người tạo là Chuyên viên Pháp lý 5%. Cần quyền commission.edit. FANPAGE và MANAGER tối đa 1 người, LEGAL ít nhất 1 người. % mặc định: FANPAGE 0, MANAGER 10, LEGAL 5.',
+      'Người hưởng hoa hồng. Bỏ trống: người phụ trách là Phụ trách (MANAGER) 10%, người tạo là Chuyên viên Pháp lý 5%. Cần quyền commission.edit. FANPAGE tối đa 1 người, MANAGER không giới hạn, LEGAL ít nhất 1 người. % mặc định: FANPAGE 0, MANAGER 10, LEGAL 5.',
   })
   @IsOptional()
   @IsArray()

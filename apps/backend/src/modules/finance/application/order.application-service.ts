@@ -741,23 +741,16 @@ export class OrderApplicationService {
   }
 
   /**
-   * FANPAGE tối đa 1, MANAGER tối đa 1, LEGAL ít nhất 1, không trùng vai trò,
+   * FANPAGE tối đa 1, MANAGER 0+, LEGAL ít nhất 1, không trùng vai trò,
    * người dùng đang hoạt động. Một người được giữ nhiều vai trò khác nhau.
    */
   private async normalizeMembers(input: CommissionMemberInputDto[]) {
     const fanpage = input.filter((m) => m.role === 'FANPAGE');
-    const manager = input.filter((m) => m.role === 'MANAGER');
     const legal = input.filter((m) => m.role === 'LEGAL');
     if (fanpage.length > 1) {
       throw new BadRequestException({
         message: 'Only one Fanpage specialist per order',
         code: 'COMMISSION_FANPAGE_MAX_ONE',
-      });
-    }
-    if (manager.length > 1) {
-      throw new BadRequestException({
-        message: 'Only one manager per order',
-        code: 'COMMISSION_MANAGER_MAX_ONE',
       });
     }
     if (legal.length === 0) {
@@ -808,7 +801,7 @@ export class OrderApplicationService {
     const managers = members.filter((m) => m.role === 'MANAGER');
     let role: string;
     if (managers.length > 0) {
-      if (managers[0].userId !== snapshot.assignedUserId) return;
+      if (!managers.some((m) => m.userId === snapshot.assignedUserId)) return;
       role = 'MANAGER';
     } else {
       const legal = members.filter((m) => m.role === 'LEGAL');
