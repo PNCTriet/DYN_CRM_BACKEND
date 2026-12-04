@@ -45,6 +45,7 @@ Admin seed token: `test:11111111-1111-4111-8111-111111111101` (role ADMIN có `i
 | POST | `/roles` `{ code, name }` |
 | PATCH | `/roles/:id` `{ name? }` |
 | PUT | `/roles/:id/permission-groups` `{ permissionGroupCodes: string[] }` |
+| DELETE | `/roles/:id` → 204. 400 `ROLE_IS_SYSTEM` for SUPER_ADMIN/ADMIN/USER; 409 `ROLE_IN_USE` while any non-deleted user holds the role (move them first). |
 
 ---
 
