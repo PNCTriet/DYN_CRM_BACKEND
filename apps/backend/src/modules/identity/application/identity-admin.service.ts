@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -21,6 +22,9 @@ import {
   UpdateRoleDto,
   UpdateUserDto,
 } from './dto/identity-admin.dto';
+
+/** Built-in roles (seed + 2026-11-29 cleanup). They can be edited but never deleted. */
+export const SYSTEM_ROLE_CODES: readonly string[] = ['SUPER_ADMIN', 'ADMIN', 'USER'];
 
 @Injectable()
 export class IdentityAdminService {
@@ -222,6 +226,47 @@ export class IdentityAdminService {
       },
     });
     return this.mapRole(r);
+  }
+
+  /**
+   * Delete a custom role. Built-in roles are refused (400). A role still held by any
+   * non-deleted user is refused (409) so nobody silently loses access: move those
+   * users to another role first. Links from soft-deleted users are dropped with the role.
+   */
+  async deleteRole(id: string) {
+    const role = await this.requireRole(id);
+    if (SYSTEM_ROLE_CODES.includes(role.code.toUpperCase())) {
+      throw new BadRequestException({
+        code: 'ROLE_IS_SYSTEM',
+        message: `Built-in role ${role.code} cannot be deleted`,
+      });
+    }
+    const holders = await this.prisma.userRole.findMany({
+      where: { roleId: id, user: { deletedAt: null } },
+      include: { user: { select: { id: true, displayName: true, email: true } } },
+      take: 50,
+    });
+    if (holders.length > 0) {
+      const userCount = await this.prisma.userRole.count({
+        where: { roleId: id, user: { deletedAt: null } },
+      });
+      throw new ConflictException({
+        code: 'ROLE_IN_USE',
+        message: `Role ${role.code} is still assigned to ${userCount} user(s). Move them to another role first.`,
+        userCount,
+        users: holders.map((h) => ({
+          id: h.user.id,
+          displayName: h.user.displayName,
+          email: h.user.email,
+        })),
+      });
+    }
+    await this.prisma.$transaction([
+      this.prisma.userRole.deleteMany({ where: { roleId: id } }),
+      this.prisma.rolePermissionGroup.deleteMany({ where: { roleId: id } }),
+      this.prisma.role.delete({ where: { id } }),
+    ]);
+    this.identityAccess.invalidateAll();
   }
 
   async setRolePermissionGroups(id: string, dto: SetRolePermissionGroupsDto) {
