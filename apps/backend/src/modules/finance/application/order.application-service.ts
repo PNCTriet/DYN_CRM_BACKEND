@@ -5,7 +5,12 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import {
+  ExpenseStatus,
+  InvoiceStatus,
+  PaymentVerificationStatus,
+  Prisma,
+} from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { CustomerPolicy } from '../../crm/domain/policies/customer.policy';
 import { AuthUser } from '../../identity/domain/auth-user';
@@ -13,6 +18,11 @@ import { mapDocument } from '../../legal/infrastructure/prisma/document.reposito
 import { ServicePolicy } from '../../service/domain/policies/service.policy';
 import { parseDateOnly } from '../domain/date-only';
 import { OrderPolicy } from '../domain/policies/order.policy';
+import {
+  CANCELLED_STAGE,
+  EXPENSE_VOID_NOTE,
+  isCancelledStage,
+} from '../domain/order-cancellation';
 import { EntityNameLookup } from '../infrastructure/prisma/entity-name.lookup';
 import { ExpenseRepository } from '../infrastructure/prisma/expense.repository';
 import {
@@ -27,6 +37,7 @@ import { ListOrdersQueryDto } from './dto/list-orders-query.dto';
 import {
   ApproveOrderDto,
   AssignOrderDto,
+  CancelOrderDto,
   ChangeOrderStageDto,
 } from './dto/order-commands.dto';
 import { OrderResponseDto } from './dto/order-response.dto';
@@ -316,12 +327,278 @@ export class OrderApplicationService {
     id: string,
     dto: ChangeOrderStageDto,
   ): Promise<OrderResponseDto> {
-    await this.requireScoped(user, id, 'update');
+    const existing = await this.requireScoped(user, id, 'update');
+    if (isCancelledStage(existing.stage)) {
+      throw new ConflictException({
+        message: 'Order is cancelled: stage cannot change',
+        code: 'ORDER_CANCELLED',
+      });
+    }
+    if (isCancelledStage(dto.stage)) {
+      throw new BadRequestException({
+        message: 'Use POST /orders/:id/cancel with a reason to cancel an order',
+        code: 'USE_CANCEL_ENDPOINT',
+      });
+    }
     await this.repo.update(id, {
       stage: dto.stage,
       updatedByUserId: user.id,
     });
     return this.toDtoById(id);
+  }
+
+  /**
+   * Cancel one service (order) of a contract, in one transaction:
+   * - mark the order cancelled with reason / who / when (cannot be undone),
+   * - void its PENDING expenses and cancel its DRAFT VAT invoices,
+   * - optionally create a PENDING refund expense (payment request) for the customer,
+   * - optionally lower unpaid installments of the contract (FE sends the new amounts).
+   * ISSUED VAT invoices are left alone and returned so the user can adjust them.
+   */
+  async cancel(user: AuthUser, id: string, dto: CancelOrderDto) {
+    const existing = await this.requireScoped(user, id, 'update');
+    if (isCancelledStage(existing.stage)) {
+      throw new ConflictException({
+        message: 'Order is already cancelled',
+        code: 'ORDER_CANCELLED',
+      });
+    }
+    const reason = dto.reason.trim();
+    if (reason.length < 3) {
+      throw new BadRequestException({
+        message: 'A cancel reason is required',
+        code: 'CANCEL_REASON_REQUIRED',
+      });
+    }
+    const refundAmount = dto.refundAmount ?? 0;
+    const now = new Date();
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      const siblings = await tx.order.findMany({
+        where: { contractId: existing.contractId },
+        select: { id: true },
+      });
+      const groupIds = siblings.map((o) => o.id);
+
+      const payments = await tx.payment.findMany({
+        where: { orderId: { in: groupIds } },
+        select: {
+          id: true,
+          amount: true,
+          verificationStatus: true,
+          scheduleLineId: true,
+        },
+      });
+      const lines = await tx.paymentScheduleLine.findMany({
+        where: { schedule: { orderId: { in: groupIds } } },
+        select: { id: true, amount: true },
+      });
+
+      if (refundAmount > 0) {
+        const verified = payments
+          .filter((p) => p.verificationStatus === PaymentVerificationStatus.VERIFIED)
+          .reduce((sum, p) => sum.plus(p.amount), new Prisma.Decimal(0));
+        if (new Prisma.Decimal(refundAmount).greaterThan(verified)) {
+          throw new BadRequestException({
+            message: 'Refund is larger than the money collected on this contract',
+            code: 'REFUND_TOO_LARGE',
+          });
+        }
+      }
+
+      const adjusted: { paymentId: string | null; scheduleLineId: string | null; amount: string }[] = [];
+      for (const adj of dto.installmentAdjustments ?? []) {
+        if (!adj.paymentId && !adj.scheduleLineId) {
+          throw new BadRequestException({
+            message: 'Each installment adjustment needs paymentId or scheduleLineId',
+            code: 'ADJUSTMENT_TARGET_REQUIRED',
+          });
+        }
+        const amount = new Prisma.Decimal(adj.amount);
+        const payment = adj.paymentId
+          ? payments.find((p) => p.id === adj.paymentId)
+          : undefined;
+        if (adj.paymentId) {
+          if (!payment) {
+            throw new BadRequestException({
+              message: 'Installment payment is not on this contract',
+              code: 'ADJUSTMENT_NOT_IN_CONTRACT',
+            });
+          }
+          if (payment.verificationStatus !== PaymentVerificationStatus.RECORDED) {
+            throw new BadRequestException({
+              message: 'Only unpaid installments can be adjusted',
+              code: 'ADJUSTMENT_ALREADY_PAID',
+            });
+          }
+          if (amount.greaterThan(payment.amount)) {
+            throw new BadRequestException({
+              message: 'Cancelling a service can only lower an installment',
+              code: 'ADJUSTMENT_INCREASES',
+            });
+          }
+        }
+        const lineId = adj.scheduleLineId ?? payment?.scheduleLineId ?? null;
+        const line = lineId ? lines.find((l) => l.id === lineId) : undefined;
+        if (adj.scheduleLineId) {
+          if (!line) {
+            throw new BadRequestException({
+              message: 'Schedule line is not on this contract',
+              code: 'ADJUSTMENT_NOT_IN_CONTRACT',
+            });
+          }
+          const paidOnLine = payments.some(
+            (p) =>
+              p.scheduleLineId === line.id &&
+              p.verificationStatus === PaymentVerificationStatus.VERIFIED,
+          );
+          if (paidOnLine) {
+            throw new BadRequestException({
+              message: 'Only unpaid installments can be adjusted',
+              code: 'ADJUSTMENT_ALREADY_PAID',
+            });
+          }
+          if (!payment && amount.greaterThan(line.amount)) {
+            throw new BadRequestException({
+              message: 'Cancelling a service can only lower an installment',
+              code: 'ADJUSTMENT_INCREASES',
+            });
+          }
+        }
+
+        if (payment) {
+          await tx.payment.update({
+            where: { id: payment.id },
+            data: amount.isZero()
+              ? {
+                  verificationStatus: PaymentVerificationStatus.VOIDED,
+                  updatedByUserId: user.id,
+                }
+              : { amount, updatedByUserId: user.id },
+          });
+        }
+        if (line && !(payment && amount.isZero())) {
+          const referenced = payments.some((p) => p.scheduleLineId === line.id);
+          if (amount.isZero() && !referenced) {
+            await tx.paymentScheduleLine.delete({ where: { id: line.id } });
+          } else {
+            await tx.paymentScheduleLine.update({
+              where: { id: line.id },
+              data: { amount },
+            });
+          }
+        }
+        adjusted.push({
+          paymentId: payment?.id ?? null,
+          scheduleLineId: line?.id ?? null,
+          amount: amount.toString(),
+        });
+      }
+
+      const pendingExpenses = await tx.expense.findMany({
+        where: { orderId: id, status: ExpenseStatus.PENDING },
+        select: { id: true },
+      });
+      if (pendingExpenses.length > 0) {
+        await tx.expense.updateMany({
+          where: { id: { in: pendingExpenses.map((e) => e.id) } },
+          data: {
+            status: ExpenseStatus.REJECTED,
+            reviewNote: EXPENSE_VOID_NOTE,
+            reviewedByUserId: user.id,
+            reviewedAt: now,
+            updatedByUserId: user.id,
+          },
+        });
+      }
+
+      const invoices = await tx.vatInvoice.findMany({
+        where: { orderId: id, status: { in: [InvoiceStatus.DRAFT, InvoiceStatus.ISSUED] } },
+        select: { id: true, invoiceNumber: true, status: true, grossAmount: true },
+      });
+      const drafts = invoices.filter((v) => v.status === InvoiceStatus.DRAFT);
+      if (drafts.length > 0) {
+        await tx.vatInvoice.updateMany({
+          where: { id: { in: drafts.map((v) => v.id) } },
+          data: { status: InvoiceStatus.CANCELLED, updatedByUserId: user.id },
+        });
+      }
+
+      let refundExpenseId: string | null = null;
+      if (refundAmount > 0) {
+        const customer = await tx.customer.findFirst({
+          where: { id: existing.customerId },
+          select: { displayName: true, legalName: true },
+        });
+        const refund = await tx.expense.create({
+          data: {
+            order: { connect: { id } },
+            title: `Hoàn tiền khách - huỷ dịch vụ ${existing.service?.name ?? existing.orderNumber}`,
+            amount: new Prisma.Decimal(refundAmount),
+            currency: existing.currency,
+            payeeName:
+              dto.refundPayeeName?.trim() ||
+              customer?.displayName ||
+              customer?.legalName ||
+              null,
+            description: dto.refundNote?.trim() || null,
+            note: `Huỷ đơn ${existing.orderNumber}: ${reason}`,
+            incurredOn: now,
+            status: ExpenseStatus.PENDING,
+            requestedByUserId: user.id,
+            requestedAt: now,
+            createdByUserId: user.id,
+            updatedByUserId: user.id,
+          },
+          select: { id: true },
+        });
+        refundExpenseId = refund.id;
+      }
+
+      const history = Array.isArray(existing.approvalHistory)
+        ? [...(existing.approvalHistory as unknown[])]
+        : [];
+      history.push({
+        at: now.toISOString(),
+        by: user.id,
+        status: 'cancelled',
+        fromStage: existing.stage,
+        note: reason,
+        refundAmount: refundAmount > 0 ? String(refundAmount) : null,
+      });
+      await tx.order.update({
+        where: { id },
+        data: {
+          stage: CANCELLED_STAGE,
+          cancelledAt: now,
+          cancelledByUserId: user.id,
+          cancelReason: reason,
+          approvalStatus: 'none',
+          pendingTransition: Prisma.DbNull,
+          approvalHistory: history as Prisma.InputJsonValue,
+          updatedByUserId: user.id,
+        },
+      });
+
+      return {
+        voidedExpenseIds: pendingExpenses.map((e) => e.id),
+        cancelledVatDraftIds: drafts.map((v) => v.id),
+        issuedVatInvoices: invoices
+          .filter((v) => v.status === InvoiceStatus.ISSUED)
+          .map((v) => ({
+            id: v.id,
+            invoiceNumber: v.invoiceNumber,
+            grossAmount: v.grossAmount.toString(),
+          })),
+        refundExpenseId,
+        adjustedInstallments: adjusted,
+      };
+    });
+
+    if (result.refundExpenseId) {
+      await this.notifyRefundApprovers(user.id, result.refundExpenseId, existing.orderNumber);
+    }
+    return { order: await this.toDtoById(id), ...result };
   }
 
   async approve(
@@ -425,6 +702,28 @@ export class OrderApplicationService {
       user.permissions.includes('service.view') &&
       this.services.canView(user.id, user.permissions, service);
     if (!visible) throw new NotFoundException('Service is not visible');
+  }
+
+  private async notifyRefundApprovers(
+    actorId: string,
+    expenseId: string,
+    orderNumber: string,
+  ) {
+    try {
+      const approvers = await this.notifications.expenseApproverIds(actorId);
+      await this.notifications.notify({
+        recipientUserIds: approvers,
+        type: 'expense_pending',
+        title: `Yêu cầu duyệt chi: hoàn tiền khách đơn ${orderNumber}`,
+        body: orderNumber,
+        sourceType: 'expense',
+        sourceId: expenseId,
+        href: '/expense-approvals',
+        dedupeKey: `expense_pending:${expenseId}`,
+      });
+    } catch {
+      // Notification failure must not undo a cancel that already committed.
+    }
   }
 
   private async notifyAssignee(input: {

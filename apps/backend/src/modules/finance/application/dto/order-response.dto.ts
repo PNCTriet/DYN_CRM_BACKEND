@@ -121,6 +121,15 @@ export class OrderResponseDto {
   @ApiProperty({ nullable: true })
   collaboratorName!: string | null;
 
+  @ApiProperty({ nullable: true, type: String, format: 'date-time' })
+  cancelledAt!: Date | null;
+
+  @ApiProperty({ nullable: true })
+  cancelledByUserId!: string | null;
+
+  @ApiProperty({ nullable: true })
+  cancelReason!: string | null;
+
   static from(
     record: {
       id: string;
@@ -145,6 +154,9 @@ export class OrderResponseDto {
       notes: string | null;
       deadline?: Date | null;
       zaloGroupLink?: string | null;
+      cancelledAt?: Date | null;
+      cancelledByUserId?: string | null;
+      cancelReason?: string | null;
       createdAt: Date;
       updatedAt: Date;
       service?: { name: string } | null;
@@ -176,6 +188,9 @@ export class OrderResponseDto {
     dto.deadline = formatDateOnly(record.deadline);
     dto.zaloGroupLink = record.zaloGroupLink ?? null;
     dto.zaloGroupUrl = record.zaloGroupLink ?? null;
+    dto.cancelledAt = record.cancelledAt ?? null;
+    dto.cancelledByUserId = record.cancelledByUserId ?? null;
+    dto.cancelReason = record.cancelReason ?? null;
     dto.createdAt = record.createdAt;
     dto.updatedAt = record.updatedAt;
     dto.customerName = names.customerName ?? null;

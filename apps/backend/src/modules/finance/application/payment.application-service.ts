@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { PaymentVerificationStatus, Prisma } from '@prisma/client';
 import { AuthUser } from '../../identity/domain/auth-user';
+import { assertContractStillActive } from '../domain/order-cancellation';
 import { EntityNameLookup } from '../infrastructure/prisma/entity-name.lookup';
 import { OrderRepository } from '../infrastructure/prisma/order.repository';
 import { PaymentRepository } from '../infrastructure/prisma/payment.repository';
@@ -32,6 +33,10 @@ export class PaymentApplicationService {
   ): Promise<PaymentResponseDto> {
     const order = await this.orders.findById(dto.orderId);
     if (!order) throw new NotFoundException('Order not found');
+    assertContractStillActive(
+      await this.orders.findContractStages(order.contractId),
+      'record a payment',
+    );
     if (dto.scheduleLineId) {
       const line = await this.repo.findScheduleLine(dto.scheduleLineId);
       if (!line) throw new BadRequestException('Schedule line not found');

@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { InvoiceStatus, Prisma } from '@prisma/client';
 import { AuthUser } from '../../identity/domain/auth-user';
+import { assertOrderNotCancelled } from '../domain/order-cancellation';
 import { OrderRepository } from '../infrastructure/prisma/order.repository';
 import { VatInvoiceRepository } from '../infrastructure/prisma/vat-invoice.repository';
 import {
@@ -27,6 +28,7 @@ export class VatInvoiceApplicationService {
   ): Promise<VatInvoiceResponseDto> {
     const order = await this.orders.findById(dto.orderId);
     if (!order) throw new NotFoundException('Order not found');
+    assertOrderNotCancelled(order, 'create a VAT invoice');
     const created = await this.repo.create({
       invoiceNumber: dto.invoiceNumber,
       order: { connect: { id: dto.orderId } },
@@ -82,6 +84,8 @@ export class VatInvoiceApplicationService {
     if (record.status !== InvoiceStatus.DRAFT) {
       throw new BadRequestException('Only DRAFT invoices can be issued');
     }
+    const order = await this.orders.findById(record.orderId);
+    if (order) assertOrderNotCancelled(order, 'issue a VAT invoice');
     const issueDate = dto.issueDate ? new Date(dto.issueDate) : new Date();
     const updated = await this.repo.update(id, {
       status: InvoiceStatus.ISSUED,
