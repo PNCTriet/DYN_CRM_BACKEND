@@ -90,9 +90,23 @@ describe('validateFieldDefinitionsPayload', () => {
     expect(() => validateFieldDefinitionsPayload({})).toThrow(BadRequestException);
   });
 
-  it('rejects more than 20 fields', () => {
-    const fields = Array.from({ length: 21 }, (_, i) => field({ key: `f_${i}` }));
-    expect(() => validateFieldDefinitionsPayload({ fields })).toThrow(/At most 20/);
+  it('rejects more than 50 fields', () => {
+    const ok = Array.from({ length: 50 }, (_, i) => field({ key: `f_${i}` }));
+    expect(() => validateFieldDefinitionsPayload({ fields: ok })).not.toThrow();
+    const fields = Array.from({ length: 51 }, (_, i) => field({ key: `f_${i}` }));
+    expect(() => validateFieldDefinitionsPayload({ fields })).toThrow(/At most 50/);
+  });
+
+  it('accepts camelCase keys of system columns', () => {
+    expect(() =>
+      validateFieldDefinitionsPayload({ fields: [field({ key: 'unitPrice' })] }),
+    ).not.toThrow();
+    expect(() => validateFieldDefinitionsPayload({ fields: [field({ key: '1abc' })] })).toThrow(
+      /Invalid field key/,
+    );
+    expect(() => validateFieldDefinitionsPayload({ fields: [field({ key: 'a-b' })] })).toThrow(
+      /Invalid field key/,
+    );
   });
 
   it('rejects bad keys, duplicates, bad type, and non-boolean flags', () => {
@@ -213,16 +227,61 @@ describe('built-in service keys', () => {
     );
   });
 
-  it('rejects a payload that tries to define a reserved key', () => {
+  it('accepts a payload that lists a reserved key (system column show/hide)', () => {
     const payload = {
       fields: [
         { key: 'required_docs', label: 'x', type: 'text', required: false, order: 1, visible: true },
       ],
     };
-    expect(() => validateFieldDefinitionsPayload(payload, ['required_docs'])).toThrow(
-      /Reserved field key/,
-    );
-    expect(() => validateFieldDefinitionsPayload(payload, [])).not.toThrow();
+    expect(() => validateFieldDefinitionsPayload(payload, ['required_docs'])).not.toThrow();
+    expect(() =>
+      validateFieldDefinitionsPayload({ fields: [payload.fields[0], payload.fields[0]] }, [
+        'required_docs',
+      ]),
+    ).toThrow(/Duplicate/);
+  });
+
+  it('accepts the full column list the web app sends for services', () => {
+    const fields = [
+      { key: 'name', label: 'Tên dịch vụ', type: 'text', required: true, order: 1, visible: true },
+      { key: 'code', label: 'Mã', type: 'text', required: false, order: 2, visible: false },
+      { key: 'category', label: 'Danh mục', type: 'select', required: true, order: 3, visible: true },
+      { key: 'unitPrice', label: 'Đơn giá (VND)', type: 'number', required: false, order: 4, visible: false },
+      { key: 'processingDays', label: 'Thời gian xử lý (ngày)', type: 'number', required: true, order: 5, visible: true },
+      { key: 'licenseExpiryWarnMonths', label: 'Cảnh báo GP (tháng)', type: 'number', required: true, order: 6, visible: true },
+      { key: 'status', label: 'Trạng thái', type: 'select', options: ['active', 'inactive'], required: true, order: 7, visible: true },
+      { key: 'requiredDocs', label: 'Hồ sơ yêu cầu', type: 'text', required: false, order: 8, visible: false },
+      { key: 'test', label: 'test', type: 'text', required: false, order: 9, visible: true },
+    ];
+    expect(() =>
+      validateFieldDefinitionsPayload({ fields }, reservedKeysForConfigKey(SERVICE_KEY)),
+    ).not.toThrow();
+    // A stored licenseExpiryWarnMonths entry must not replace the built-in rules.
+    const defs = withBuiltinDefinitions(SERVICE_KEY, parseFieldDefinitions({ fields }));
+    expect(defs.filter((d) => d.key === 'licenseExpiryWarnMonths')).toEqual([
+      expect.objectContaining({ min: 1, max: 24, integer: true }),
+    ]);
+  });
+
+  it('accepts the full column list the web app sends for customers', () => {
+    const fields = [
+      { key: 'name', label: 'Tên', type: 'text', required: true, order: 1, visible: true },
+      { key: 'createdAt', label: 'Ngày tạo', type: 'date', required: false, order: 2, visible: true },
+      { key: 'phone', label: 'SĐT', type: 'text', required: false, order: 3, visible: true },
+      { key: 'email', label: 'Email', type: 'text', required: false, order: 4, visible: true },
+      { key: 'company', label: 'Công ty', type: 'text', required: false, order: 5, visible: true },
+      { key: 'taxCode', label: 'Mã số thuế', type: 'text', required: false, order: 6, visible: true },
+      { key: 'address', label: 'Địa chỉ', type: 'text', required: false, order: 7, visible: false },
+      { key: 'owner', label: 'Phụ trách', type: 'select', options: ['A'], required: true, order: 8, visible: true },
+      { key: 'status', label: 'Trạng thái', type: 'select', options: ['active', 'lead', 'archived'], required: true, order: 9, visible: true },
+      { key: 'usedServiceIds', label: 'Dịch vụ đã dùng', type: 'select', required: false, order: 10, visible: true },
+      { key: 'channel', label: 'Kênh', type: 'select', options: ['direct'], required: false, order: 11, visible: true },
+      { key: 'industry', label: 'Ngành', type: 'select', options: ['Tech'], required: false, order: 12, visible: false },
+      { key: 'ghi_chu', label: 'Ghi chú', type: 'text', required: false, order: 13, visible: true },
+    ];
+    expect(() =>
+      validateFieldDefinitionsPayload({ fields }, reservedKeysForConfigKey(CUSTOMER_KEY)),
+    ).not.toThrow();
   });
 
   it('reserves built-in keys for the service config key', () => {
