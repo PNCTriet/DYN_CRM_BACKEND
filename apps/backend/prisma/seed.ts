@@ -283,7 +283,16 @@ const GROUPS: GroupDef[] = [
   {
     code: 'order.create_own',
     name: 'Order create own',
-    permissions: ['order.view', 'order.create', 'order.update', 'payment.view', 'payment.create'],
+    // Tạo đơn tạo hợp đồng trước (POST /contracts), nên nhóm này cần contract.create.
+    permissions: [
+      'order.view',
+      'order.create',
+      'order.update',
+      'payment.view',
+      'payment.create',
+      'contract.view',
+      'contract.create',
+    ],
   },
   {
     code: 'collab.admin',
