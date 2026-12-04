@@ -186,13 +186,13 @@ Clear deadline and Zalo: `{ "deadline": null, "zaloGroupUrl": null }`.
 Mỗi đơn có danh sách người tính lương:
 
 ```ts
-commissionMembers: { userId: string; userName: string | null; role: 'FANPAGE' | 'LEGAL'; percent: string }[];
+commissionMembers: { userId: string; userName: string | null; role: 'FANPAGE' | 'MANAGER' | 'LEGAL'; percent: string }[];
 ```
 
-- `FANPAGE`: tối đa 1 người. `LEGAL` (Chuyên viên Pháp lý): ít nhất 1 người. `percent` mặc định 5.
-- POST /orders: bỏ trống → người phụ trách (`assignedUserId`) là `LEGAL` 5%.
+- `FANPAGE` (Chuyên viên Fanpage): tối đa 1 người, mặc định 0%. `MANAGER` (Phụ trách): tối đa 1 người, mặc định 10%. `LEGAL` (Chuyên viên Pháp lý): ít nhất 1 người, mặc định 5%. Một người được giữ nhiều vai trò (vd vừa Phụ trách vừa Pháp lý).
+- POST /orders: bỏ trống → người phụ trách (`assignedUserId`) là `MANAGER` 10%, người tạo (`submitterUserId`, mặc định người gọi API) là `LEGAL` 5%.
 - POST/PATCH gửi `commissionMembers` (thay cả danh sách) hoặc đổi `commissionPercent` cần quyền **`commission.edit`**, thiếu → 403 `COMMISSION_EDIT_FORBIDDEN`. Gửi lại đúng `commissionPercent` cũ thì không bị chặn.
-- Đổi người phụ trách: nếu đơn chỉ có 1 `LEGAL` và đó là người phụ trách cũ, phần đó chuyển sang người mới (giữ %).
+- Đổi người phụ trách: phần `MANAGER` của người phụ trách cũ chuyển sang người mới (giữ %). Đơn cũ chưa có `MANAGER`: nếu chỉ có 1 `LEGAL` và đó là người phụ trách cũ, phần đó chuyển sang người mới.
 - Phạm vi OWN: người phụ trách **hoặc** người có trong `commissionMembers` đều thấy và sửa được đơn.
-- `commission.edit` thuộc nhóm `finance.full` (Quản trị, Siêu quản trị). Lỗi 400: `COMMISSION_LEGAL_REQUIRED`, `COMMISSION_FANPAGE_MAX_ONE`, `COMMISSION_MEMBER_DUPLICATE`, `COMMISSION_MEMBER_INACTIVE`.
-- Công thức lương (FE): G = thu đã xác minh − chi đã duyệt của đơn trong tháng; Fanpage = G × %; xăng xe 100.000đ/đơn (một lần, tháng đầu có thu) chia đều cho LEGAL; G còn lại = G − Fanpage − xăng xe; mỗi LEGAL = G còn lại × % riêng + phần xăng xe.
+- `commission.edit` thuộc nhóm `finance.full` (Quản trị, Siêu quản trị). Lỗi 400: `COMMISSION_LEGAL_REQUIRED`, `COMMISSION_FANPAGE_MAX_ONE`, `COMMISSION_MANAGER_MAX_ONE`, `COMMISSION_MEMBER_DUPLICATE`, `COMMISSION_MEMBER_INACTIVE`.
+- Công thức lương (FE), theo tháng: G = thu đã xác minh − chi đã duyệt của đơn; Fanpage = giá trị đơn × % × (thu tháng ÷ tổng phải thu); xăng xe 100.000đ/đơn (một lần, tháng đầu có thu) chia đều cho LEGAL; G còn lại = G − Fanpage − xăng xe; Phụ trách = G còn lại × %; mỗi LEGAL = G còn lại × % riêng + phần xăng xe.

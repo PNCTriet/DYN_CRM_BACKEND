@@ -2,10 +2,17 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsIn, IsNumber, IsOptional, IsUUID, Max, Min } from 'class-validator';
 
-export const COMMISSION_ROLES = ['FANPAGE', 'LEGAL'] as const;
+/** FANPAGE: Chuyên viên Fanpage · MANAGER: Phụ trách · LEGAL: Chuyên viên Pháp lý. */
+export const COMMISSION_ROLES = ['FANPAGE', 'MANAGER', 'LEGAL'] as const;
 export type CommissionRole = (typeof COMMISSION_ROLES)[number];
-/** % mặc định khi gán người vào đơn. */
+/** % mặc định của Chuyên viên Pháp lý (và cột orders.commission_percent cũ). */
 export const DEFAULT_COMMISSION_PERCENT = 5;
+/** % mặc định theo vai trò khi không gửi percent. */
+export const DEFAULT_ROLE_PERCENT: Record<CommissionRole, number> = {
+  FANPAGE: 0,
+  MANAGER: 10,
+  LEGAL: DEFAULT_COMMISSION_PERCENT,
+};
 export const COMMISSION_EDIT_PERMISSION = 'commission.edit';
 
 export class CommissionMemberInputDto {
@@ -17,7 +24,10 @@ export class CommissionMemberInputDto {
   @IsIn(COMMISSION_ROLES as unknown as string[])
   role!: CommissionRole;
 
-  @ApiPropertyOptional({ default: DEFAULT_COMMISSION_PERCENT, example: 5 })
+  @ApiPropertyOptional({
+    description: 'Bỏ trống: FANPAGE 0, MANAGER 10, LEGAL 5',
+    example: 5,
+  })
   @IsOptional()
   @Transform(({ value }) =>
     value === null || value === undefined || value === ''
