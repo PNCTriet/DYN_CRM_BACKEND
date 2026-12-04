@@ -29,6 +29,9 @@ export class OrderRepository {
   private readonly withNames = {
     service: { select: { id: true, name: true } },
     collaborator: { select: { id: true, displayName: true } },
+    commissionMembers: {
+      select: { userId: true, role: true, percent: true, createdAt: true },
+    },
   } as const;
 
   /** Stage of every order on a contract (payments belong to the whole contract). */
@@ -56,8 +59,22 @@ export class OrderRepository {
     contractId?: string;
   }) {
     const where: Prisma.OrderWhereInput = {
+      // OWN: người phụ trách hoặc người hưởng hoa hồng trên đơn.
       ...(params.assignedUserId
-        ? { assignedUserId: params.assignedUserId }
+        ? {
+            AND: [
+              {
+                OR: [
+                  { assignedUserId: params.assignedUserId },
+                  {
+                    commissionMembers: {
+                      some: { userId: params.assignedUserId },
+                    },
+                  },
+                ],
+              },
+            ],
+          }
         : {}),
       ...(params.stage ? { stage: params.stage } : {}),
       ...(params.customerId ? { customerId: params.customerId } : {}),
@@ -117,6 +134,33 @@ export class OrderRepository {
         },
       });
       return tx.order.update({ where: { id }, data });
+    });
+  }
+
+  /** Thay toàn bộ người hưởng hoa hồng của đơn. */
+  replaceCommissionMembers(
+    orderId: string,
+    members: { userId: string; role: string; percent: Prisma.Decimal }[],
+    actorId: string,
+  ) {
+    return this.prisma.$transaction([
+      this.prisma.orderCommissionMember.deleteMany({ where: { orderId } }),
+      this.prisma.orderCommissionMember.createMany({
+        data: members.map((m) => ({
+          orderId,
+          userId: m.userId,
+          role: m.role,
+          percent: m.percent,
+          createdByUserId: actorId,
+          updatedByUserId: actorId,
+        })),
+      }),
+    ]);
+  }
+
+  countActiveUsers(ids: string[]) {
+    return this.prisma.user.count({
+      where: { id: { in: ids }, deletedAt: null, status: 'ACTIVE' },
     });
   }
 

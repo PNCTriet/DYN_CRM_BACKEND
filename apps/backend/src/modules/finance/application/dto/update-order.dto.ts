@@ -1,5 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
+import { CommissionMemberInputDto } from './commission-member.dto';
 import {
+  IsArray,
   IsNumber,
   IsOptional,
   IsString,
@@ -10,6 +12,7 @@ import {
   MaxLength,
   Min,
   ValidateIf,
+  ValidateNested,
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
 
@@ -55,12 +58,25 @@ export class UpdateOrderDto {
   @IsOptional()
   @ValidateIf((_, value) => value !== null)
   @Transform(({ value }) =>
-    value === null || value === undefined || value === '' ? value : Number(value),
+    value === null || value === undefined || value === ''
+      ? value
+      : Number(value),
   )
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
   @Max(100)
   commissionPercent?: number | null;
+
+  @ApiPropertyOptional({
+    type: [CommissionMemberInputDto],
+    description:
+      'Thay toàn bộ danh sách người hưởng hoa hồng. Bỏ trống để giữ nguyên. Cần quyền commission.edit. FANPAGE tối đa 1 người, LEGAL ít nhất 1 người. % mặc định 5.',
+  })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => CommissionMemberInputDto)
+  commissionMembers?: CommissionMemberInputDto[];
 
   @ApiPropertyOptional()
   @IsOptional()

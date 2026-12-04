@@ -1,6 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Decimal } from '@prisma/client/runtime/library';
 import { formatDateOnly } from '../../domain/date-only';
+import { CommissionMemberResponseDto } from './commission-member.dto';
 
 function dec(v: Decimal | null | undefined): string | null {
   if (v === null || v === undefined) return null;
@@ -14,6 +15,8 @@ export type OrderDisplayNames = {
   submitterName?: string | null;
   reviewerName?: string | null;
   collaboratorName?: string | null;
+  /** userId → tên, cho commissionMembers. */
+  userNames?: Map<string, string>;
 };
 
 export class OrderResponseDto {
@@ -47,8 +50,14 @@ export class OrderResponseDto {
   @ApiProperty({ nullable: true })
   collaboratorPrice!: string | null;
 
-  @ApiProperty({ nullable: true })
+  @ApiProperty({
+    nullable: true,
+    description: 'Cũ: % một người. Lương dùng commissionMembers.',
+  })
   commissionPercent!: string | null;
+
+  @ApiProperty({ type: [CommissionMemberResponseDto] })
+  commissionMembers!: CommissionMemberResponseDto[];
 
   @ApiProperty()
   totalNet!: string;
@@ -80,8 +89,7 @@ export class OrderResponseDto {
   @ApiProperty({
     nullable: true,
     example: '2026-10-20',
-    description:
-      'Date-only YYYY-MM-DD (Asia/Ho_Chi_Minh civil day) or null.',
+    description: 'Date-only YYYY-MM-DD (Asia/Ho_Chi_Minh civil day) or null.',
   })
   deadline!: string | null;
 
@@ -161,6 +169,12 @@ export class OrderResponseDto {
       updatedAt: Date;
       service?: { name: string } | null;
       collaborator?: { displayName: string } | null;
+      commissionMembers?: {
+        userId: string;
+        role: string;
+        percent: Decimal;
+        createdAt: Date;
+      }[];
     },
     names: OrderDisplayNames = {},
   ): OrderResponseDto {
@@ -176,6 +190,18 @@ export class OrderResponseDto {
     dto.value = record.value.toString();
     dto.collaboratorPrice = dec(record.collaboratorPrice);
     dto.commissionPercent = dec(record.commissionPercent);
+    dto.commissionMembers = [...(record.commissionMembers ?? [])]
+      .sort(
+        (a, b) =>
+          (a.role === 'FANPAGE' ? 0 : 1) - (b.role === 'FANPAGE' ? 0 : 1) ||
+          a.createdAt.getTime() - b.createdAt.getTime(),
+      )
+      .map((m) => ({
+        userId: m.userId,
+        userName: names.userNames?.get(m.userId) ?? null,
+        role: m.role,
+        percent: m.percent.toString(),
+      }));
     dto.totalNet = record.totalNet.toString();
     dto.vatRate = record.vatRate.toString();
     dto.totalGross = record.totalGross.toString();

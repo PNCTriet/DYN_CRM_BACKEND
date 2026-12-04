@@ -8,6 +8,8 @@ export interface OrderScopeRecord {
   id: string;
   assignedUserId: string;
   submitterUserId: string;
+  /** Người hưởng hoa hồng trên đơn cũng thấy và sửa được đơn (OWN). */
+  commissionMembers?: { userId: string }[];
 }
 
 /**
@@ -50,6 +52,7 @@ export class OrderPolicy extends ResourcePolicy<OrderScopeRecord> {
   ): boolean {
     const scope = this.resolveScope(permissions);
     if (scope === 'ALL') return true;
-    return record.assignedUserId === userId;
+    if (record.assignedUserId === userId) return true;
+    return (record.commissionMembers ?? []).some((m) => m.userId === userId);
   }
 }

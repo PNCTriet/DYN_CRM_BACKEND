@@ -103,6 +103,7 @@ const ALL_PERMISSIONS = [
   'expense.create',
   'expense.approve',
   'commission.view',
+  'commission.edit',
   'commission.calculate',
   'commission.approve',
   'commission.pay',
@@ -259,6 +260,7 @@ const GROUPS: GroupDef[] = [
       'expense.create',
       'expense.approve',
       'commission.view',
+      'commission.edit',
       'commission.calculate',
       'commission.approve',
       'commission.pay',
@@ -352,6 +354,7 @@ async function wipe() {
   await prisma.reminder.deleteMany();
   await prisma.notification.deleteMany();
   await prisma.commission.deleteMany();
+  await prisma.orderCommissionMember.deleteMany();
   await prisma.expense.deleteMany();
   await prisma.vatInvoice.deleteMany();
   await prisma.payment.deleteMany();
