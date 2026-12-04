@@ -4,7 +4,11 @@ import { BadRequestException, ForbiddenException } from '@nestjs/common';
 export const CUSTOMER_FIELDS_CONFIG_KEY = 'crm.customerFields';
 export const SERVICE_FIELDS_CONFIG_KEY = 'crm.serviceFields';
 
-export const MAX_CUSTOM_FIELDS = 20;
+/**
+ * The FE stores every column of the table here (system columns too, for show/hide and order),
+ * so this caps the whole list, not only user-added columns.
+ */
+export const MAX_CUSTOM_FIELDS = 50;
 export const CUSTOM_FIELD_TYPES = [
   'text',
   'number',
@@ -62,7 +66,11 @@ export function reservedKeysForConfigKey(configKey: string): string[] {
   return (BUILTIN_FIELD_DEFINITIONS[configKey] ?? []).map((d) => d.key);
 }
 
-const FIELD_KEY_PATTERN = /^[a-z][a-z0-9_]{0,49}$/;
+/**
+ * snake_case for user-added columns, camelCase for system columns the FE also sends
+ * (unitPrice, taxCode, createdAt…).
+ */
+const FIELD_KEY_PATTERN = /^[A-Za-z][A-Za-z0-9_]{0,49}$/;
 const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_TEXT_LENGTH = 2000;
 const MAX_LABEL_LENGTH = 200;
@@ -132,14 +140,14 @@ export function validateFieldDefinitionsPayload(
   for (const raw of fields) {
     if (!isPlainObject(raw)) throw bad('Each field definition must be an object');
     const key = raw.key;
-    if (typeof key === 'string' && reservedKeys.includes(key)) {
-      throw bad(`Reserved field key: ${key}`);
-    }
     if (typeof key !== 'string' || !FIELD_KEY_PATTERN.test(key)) {
-      throw bad(`Invalid field key: ${String(key)} (snake_case, max 50 chars)`);
+      throw bad(`Invalid field key: ${String(key)} (letters, digits, _; max 50 chars)`);
     }
     if (seen.has(key)) throw bad(`Duplicate field key: ${key}`);
     seen.add(key);
+    // Built-in keys (e.g. licenseExpiryWarnMonths) come from the FE column list for show/hide.
+    // Accept and store them as sent; withBuiltinDefinitions ignores them on the read path.
+    if (reservedKeys.includes(key)) continue;
     if (
       typeof raw.label !== 'string' ||
       raw.label.trim() === '' ||
