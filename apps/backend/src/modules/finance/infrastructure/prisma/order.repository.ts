@@ -31,6 +31,14 @@ export class OrderRepository {
     collaborator: { select: { id: true, displayName: true } },
   } as const;
 
+  /** Stage of every order on a contract (payments belong to the whole contract). */
+  findContractStages(contractId: string) {
+    return this.prisma.order.findMany({
+      where: { contractId },
+      select: { id: true, stage: true },
+    });
+  }
+
   findById(id: string) {
     return this.prisma.order.findFirst({
       where: { id },

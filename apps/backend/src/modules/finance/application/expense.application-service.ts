@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { ExpenseStatus, Prisma } from '@prisma/client';
 import { AuthUser } from '../../identity/domain/auth-user';
+import { assertOrderNotCancelled } from '../domain/order-cancellation';
 import { EntityNameLookup } from '../infrastructure/prisma/entity-name.lookup';
 import { ExpenseRepository } from '../infrastructure/prisma/expense.repository';
 import { OrderRepository } from '../infrastructure/prisma/order.repository';
@@ -35,6 +36,7 @@ export class ExpenseApplicationService {
   ): Promise<ExpenseResponseDto> {
     const order = await this.orders.findById(dto.orderId);
     if (!order) throw new NotFoundException('Order not found');
+    assertOrderNotCancelled(order, 'add an expense');
     const created = await this.repo.create({
       order: { connect: { id: dto.orderId } },
       title: dto.title,

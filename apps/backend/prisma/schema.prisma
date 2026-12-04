@@ -607,6 +607,10 @@ model Order {
   zaloGroupLink      String?   @map("zalo_group_link")
   serviceStart       DateTime? @map("service_start") @db.Date
   serviceEnd         DateTime? @map("service_end") @db.Date
+  /// Set once by POST /orders/:id/cancel. Cancel cannot be undone.
+  cancelledAt        DateTime? @map("cancelled_at") @db.Timestamptz(6)
+  cancelledByUserId  String?   @map("cancelled_by_user_id") @db.Uuid
+  cancelReason       String?   @map("cancel_reason")
   createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
   createdByUserId    String?   @map("created_by_user_id") @db.Uuid

@@ -27,6 +27,7 @@ import { ListOrdersQueryDto } from '../application/dto/list-orders-query.dto';
 import {
   ApproveOrderDto,
   AssignOrderDto,
+  CancelOrderDto,
   ChangeOrderStageDto,
 } from '../application/dto/order-commands.dto';
 import { OrderResponseDto } from '../application/dto/order-response.dto';
@@ -119,6 +120,20 @@ export class OrdersController {
     @Body() dto: ChangeOrderStageDto,
   ) {
     return this.orders.changeStage(user, id, dto);
+  }
+
+  @Post(':id/cancel')
+  @RequirePermission('order.approve')
+  @ApiOperation({
+    summary:
+      'Cancel one service of a contract (reason required, cannot be undone). Voids pending expenses and draft VAT, can create a refund request and lower unpaid installments.',
+  })
+  cancel(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CancelOrderDto,
+  ) {
+    return this.orders.cancel(user, id, dto);
   }
 
   @Post(':id/approve')
