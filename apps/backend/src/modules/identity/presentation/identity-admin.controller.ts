@@ -131,6 +131,17 @@ export class RolesController {
     return this.admin.updateRole(id, dto);
   }
 
+  @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @RequirePermission('role.manage')
+  @ApiOperation({
+    summary:
+      'Delete a custom role (400 for SUPER_ADMIN/ADMIN/USER, 409 while users still hold it)',
+  })
+  remove(@Param('id', ParseUUIDPipe) id: string) {
+    return this.admin.deleteRole(id);
+  }
+
   @Put(':id/permission-groups')
   @RequirePermission('role.manage')
   @ApiOperation({ summary: 'Replace role → permission groups' })
